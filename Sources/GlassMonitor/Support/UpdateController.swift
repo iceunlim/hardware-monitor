@@ -171,6 +171,7 @@ final class UpdateController: ObservableObject {
         state = .downloading
         do {
             let archive = try await download(info)
+            defer { try? FileManager.default.removeItem(at: archive) }
             let staging = FileManager.default.temporaryDirectory
                 .appendingPathComponent("GlassMonitor-update-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -236,7 +237,7 @@ final class UpdateController: ObservableObject {
         APP="$1"
         NEW="$2"
         BACKUP="$3"
-        trap 'open "$APP" 2>/dev/null || true' EXIT
+        trap 'rm -f "$0" 2>/dev/null || true; open "$APP" 2>/dev/null || true' EXIT
 
         for _ in $(seq 1 100); do
           pgrep -x GlassMonitor >/dev/null || break
@@ -246,10 +247,11 @@ final class UpdateController: ObservableObject {
         rm -rf "$(dirname "$APP")"/.GlassMonitor-backup-*.app
         mv "$APP" "$BACKUP"
         if ditto "$NEW" "$APP" && xattr -cr "$APP" && codesign --verify --deep --strict "$APP"; then
-          rm -rf "$NEW"
+          rm -rf "$BACKUP" "$(dirname "$NEW")"
         else
           rm -rf "$APP"
           mv "$BACKUP" "$APP"
+          rm -rf "$(dirname "$NEW")"
         fi
         """
         try body.write(to: script, atomically: true, encoding: .utf8)
