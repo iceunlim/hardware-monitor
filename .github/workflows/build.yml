@@ -90,7 +90,19 @@ jobs:
           set -euo pipefail
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-          # tag 已存在时必须指向本次提交，否则发布的版本和代码会对不上。
+          # 判据是 Release 是否存在，而不是 tag 是否存在。
+          # 已发布时直接跳过：后续未改版本号的普通提交也能正常构建。
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "release $TAG already exists, skip" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          echo "exists=false" >> "$GITHUB_OUTPUT"
+
+          # 只有需要补发时才校验 tag：tag 已存在时必须指向本次提交，
+          # 否则发布的版本和代码会对不上。手动推过 tag 但没建 Release 时，
+          # 这里仍会通过并继续补发。
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
             # 兼容轻量 tag 和附注 tag：优先取 de-reference 后的提交。
             remote_sha="$(git ls-remote origin "refs/tags/$TAG^{}" | awk 'NR==1 {print $1}')"
@@ -101,15 +113,6 @@ jobs:
               echo "::error::tag $TAG points to $remote_sha, expected $GITHUB_SHA"
               exit 1
             fi
-          fi
-
-          # 判据是 Release 是否存在，而不是 tag 是否存在。
-          # 手动推过 tag 但没建 Release 时，仍然需要补发。
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "release $TAG already exists, skip" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Download artifacts
