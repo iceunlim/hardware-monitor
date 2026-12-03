@@ -72,11 +72,19 @@ public final class GPUSampler {
             snapshot.powerW = number(statistics["Total Power(W)"])
             snapshot.coreClockMHz = number(statistics["Core Clock(MHz)"])
             snapshot.memoryClockMHz = number(statistics["Memory Clock(MHz)"])
-            // 两个键都由加速器驱动发布，但 RPM 只在驱动真的接了转速计时才非零：
-            // Navi/X6000 能给出非零值，Polaris/Baffin/X4000 常见为 0。0 代表
-            // “没上报”，不能据此判断风扇停转，因此保留 0 而不丢弃（负值才丢弃）。
+            // 两个键都由加速器驱动发布，但 RPM 只在驱动真的接了转速计时才可信：
+            // Navi/X6000 能给出真实转速；Polaris/Baffin/X4000 没有可用转速计，
+            // 正常时 RPM 为 0，偶发会泄漏原始寄存器/异常小值（如 8 或 157911）。
+            // 因此 X4000 只要驱动提供了占空比，就置空 fanRPM 固定显示百分比；
+            // 6900 XT 等 X6000 卡仍优先显示经过上限检查的实际转速。
+            let driverClass = (dictionary["IOClass"] as? String)
+                ?? (dictionary["CFBundleIdentifierKernel"] as? String) ?? ""
             snapshot.fanPercent = number(statistics["Fan Speed(%)"]).flatMap { $0 >= 0 ? $0 : nil }
-            snapshot.fanRPM = number(statistics["Fan Speed(RPM)"]).flatMap { $0 >= 0 ? $0 : nil }
+            let rawRPM = number(statistics["Fan Speed(RPM)"]).flatMap {
+                $0 >= 0 && $0 <= Self.maxPlausibleFanRPM ? $0 : nil
+            }
+            snapshot.fanRPM = driverClass.contains("AMDRadeonX4000") && snapshot.fanPercent != nil
+                ? nil : rawRPM
 
             let used = number(statistics["inUseVidMemoryBytes"]) ?? 0
             let cached = number(statistics["orphanedReusableVidMemoryBytes"]) ?? 0
@@ -110,13 +118,15 @@ public final class GPUSampler {
         return result
     }
 
+    private static let maxPlausibleFanRPM = 10_000.0
+
     /// Discrete GPUs beat integrated ones, then breadth of telemetry breaks
     /// ties, so an enabled iGPU never displaces the card that is actually
     /// driving the display.
     private static func priority(_ gpu: GPUSnapshot) -> Int {
         var score = gpu.isIntegrated ? 0 : 2
         if gpu.temperatureC != nil { score += 1 }
-        if gpu.fanRPM != nil { score += 1 }
+        if gpu.fanRPM != nil || gpu.fanPercent != nil { score += 1 }
         if gpu.vramTotalBytes != nil { score += 1 }
         return score
     }
