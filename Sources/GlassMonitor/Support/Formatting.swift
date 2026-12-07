@@ -59,24 +59,34 @@ enum Num {
         return String(format: "%.0f°", value)
     }
 
-    /// 每秒字节数，按 1000 进制分档，但达到 100 就进位到更大单位：
-    /// 100 MB/s 显示成 0.1 GB/s，数值始终是 `aa.a` 的定宽形态。
-    /// 输入沿用采样器的 bit/s，只在展示层除以 8；卡片与菜单栏共用同一分档。
-    static func byteRate(_ bitsPerSecond: Double) -> (value: Double, unit: String) {
+    private static let byteLadder: [(scale: Double, unit: String)] = [
+        (1, "B/s"), (1e3, "KB/s"), (1e6, "MB/s"), (1e9, "GB/s"), (1e12, "TB/s")
+    ]
+
+    private static func rate(_ bitsPerSecond: Double, rollover: Double) -> (value: Double, unit: String) {
         let bytes = max(0, bitsPerSecond) / 8
-        let ladder: [(scale: Double, unit: String)] = [(1, "B/s"), (1e3, "KB/s"), (1e6, "MB/s"), (1e9, "GB/s")]
         var index = 0
-        // 99.95 而非 100：再往上格式化会进位成 100.0，固定宽度会破。
-        while bytes >= ladder[index].scale * 99.95, index < ladder.count - 1 {
+        while bytes >= byteLadder[index].scale * rollover, index < byteLadder.count - 1 {
             index += 1
         }
-        return (bytes / ladder[index].scale, ladder[index].unit)
+        return (bytes / byteLadder[index].scale, byteLadder[index].unit)
     }
 
-    /// 定宽字节速率：四字符 `aa.a` 数值加四字符单位（如 `GB/s`），供网络卡片使用。
+    /// 菜单栏用的紧凑口径：100 就进位，数值固定 `aa.a` 一位小数，
+    /// 单位只有一个字母，宽度不随速率跳动。
+    static func compactRate(_ bitsPerSecond: Double) -> (value: Double, unit: String) {
+        rate(bitsPerSecond, rollover: 99.95)
+    }
+
+    /// 卡片用的精确口径：1000 才进位、保留两位小数，如 `100.00 MB/s`。
+    static func preciseRate(_ bitsPerSecond: Double) -> (value: Double, unit: String) {
+        rate(bitsPerSecond, rollover: 999.995)
+    }
+
+    /// 定宽字节速率：六字符数值加四字符单位（如 `MB/s`），供网络卡片使用。
     static func fixedRate(_ bitsPerSecond: Double) -> (value: String, unit: String) {
-        let rate = byteRate(bitsPerSecond)
-        return (String(format: "%4.1f", rate.value), rate.unit)
+        let rate = preciseRate(bitsPerSecond)
+        return (String(format: "%6.2f", rate.value), rate.unit)
     }
 
     /// Fixed-shape byte total: six characters of value plus a two-letter unit.

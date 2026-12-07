@@ -68,21 +68,23 @@ enum MenuBarItem: String, CaseIterable, Identifiable {
         case .memory:
             return String(format: "%3.0f%%", snapshot.memory.pressurePercent)
         case .net:
-            return "↓\(Self.rate(snapshot.network.downloadBps)) ↑\(Self.rate(snapshot.network.uploadBps))"
+            let down = Self.rate(snapshot.network.downloadBps)
+            let up = Self.rate(snapshot.network.uploadBps)
+            return "↓ \(down) ↑ \(up)"
         }
     }
 
     /// Same one-decimal precision as the cards, without the unit space so the
     /// token stays at five characters in the narrow menu bar.
     private static func degrees(_ value: Double?) -> String {
-        guard let value else { return "  --°C" }
-        return String(format: "%4.1f°C", value)
+        guard let value else { return "   --°C" }
+        return String(format: "%5.1f°C", value)
     }
 
-    /// 与卡片共用 `Num.byteRate`：数值固定 `aa.a` 一位小数，到 100 就进位，
-    /// 不再出现三位数或丢掉小数；单位只取首字母，不补空格，保持菜单栏等宽。
+    /// 菜单栏专用：`Num.compactRate` 到 100 就进位，数值右对齐到四位（含前导空格），
+    /// 单位只取首字母；箭头后的空格由 `text(_:)` 显式给出，不依赖数值补白。
     private static func rate(_ bitsPerSecond: Double) -> String {
-        let rate = Num.byteRate(bitsPerSecond)
+        let rate = Num.compactRate(bitsPerSecond)
         return String(format: "%4.1f", rate.value) + String(rate.unit.prefix(1))
     }
 }

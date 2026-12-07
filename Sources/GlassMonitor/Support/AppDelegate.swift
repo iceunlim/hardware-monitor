@@ -92,13 +92,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
            let gpu = snapshot.gpus.first(where: { $0.id == selected }) {
             snapshot.gpu = gpu
         }
-        let groups = MenuBarItem.Domain.allCases.compactMap { domain -> (symbol: String?, text: String)? in
+        let groups = MenuBarItem.Domain.allCases.compactMap { domain -> (symbol: String?, texts: [String])? in
             let texts = MenuBarItem.allCases
                 .filter { $0.domain == domain && settings.menuBarItems.contains($0) }
                 .compactMap { $0.text(snapshot) }
             guard !texts.isEmpty else { return nil }
-            // 同一域内的读数并排单行；网络不再换行，也不再画重复的图标。
-            return (domain.symbol, texts.joined(separator: " "))
+            return (domain.symbol, texts)
         }
         button.title = ""
         button.imagePosition = .imageOnly
@@ -113,10 +112,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .medium)
         let symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 11, weight: .medium)
-        let iconTextGap: CGFloat = 6
-        let iconBoxWidth: CGFloat = 18
-        let segmentGap: CGFloat = 10
-        let texts = groups.map(\.text)
+        // 图标、读数、箭头之间共用这一个间距，组内与组间的空隙才不会各不一样。
+        let gap: CGFloat = 6
+        let height: CGFloat = 22
 
         func attributes(for color: NSColor? = nil) -> [NSAttributedString.Key: Any] {
             var result: [NSAttributedString.Key: Any] = [.font: font]
@@ -124,45 +122,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return result
         }
 
-        func measured(_ text: String) -> NSSize {
-            let size = (text as NSString).size(withAttributes: attributes())
-            return NSSize(width: ceil(size.width), height: ceil(size.height))
+        func width(_ text: String) -> CGFloat {
+            ceil((text as NSString).size(withAttributes: attributes()).width)
         }
 
-        var widths: [CGFloat] = []
-        var textSizes: [NSSize] = []
-        var total: CGFloat = 0
-        for (index, group) in groups.enumerated() {
-            let hasIcon = group.symbol != nil
-            let textSize = measured(texts[index])
-            textSizes.append(textSize)
-            let width = (hasIcon ? iconBoxWidth + iconTextGap : 0) + textSize.width
-            widths.append(width)
-            total += width
+        var iconWidths: [String: CGFloat] = [:]
+        for group in groups {
+            guard let symbol = group.symbol else { continue }
+            iconWidths[symbol] = ceil(NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(symbolConfiguration)?.size.width ?? 12)
         }
-        total += segmentGap * CGFloat(groups.count - 1)
-        let height: CGFloat = 22
+
+        // 每个读数按固定宽度右对齐后按同一个间距顺排，图像宽度不抖动也不留尾部空白。
+        var placed: [(x: CGFloat, text: String?, symbol: String?)] = []
+        var cursor: CGFloat = 0
+        for group in groups {
+            if let symbol = group.symbol {
+                let iconWidth = iconWidths[symbol] ?? 12
+                placed.append((cursor, nil, symbol))
+                cursor += iconWidth + gap
+            }
+            for text in group.texts {
+                placed.append((cursor, text, nil))
+                cursor += width(text) + gap
+            }
+        }
+        if !placed.isEmpty { cursor -= gap }
+        let total = cursor
 
         let image = NSImage(size: NSSize(width: ceil(total), height: height), flipped: false) { rect in
             let color = NSColor.labelColor
             let tinted = NSImage.SymbolConfiguration(paletteColors: [color])
-            var x = rect.minX
-            for (index, group) in groups.enumerated() {
-                if let symbol = group.symbol,
+            for segment in placed {
+                if let symbol = segment.symbol,
                    let glyph = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
                        .withSymbolConfiguration(symbolConfiguration)?
                        .withSymbolConfiguration(tinted) {
-                    let size = glyph.size
-                    glyph.draw(in: NSRect(x: x + (iconBoxWidth - size.width) / 2,
-                                          y: (rect.height - size.height) / 2,
-                                          width: size.width, height: size.height))
+                    glyph.draw(in: NSRect(x: segment.x,
+                                          y: (rect.height - glyph.size.height) / 2,
+                                          width: glyph.size.width, height: glyph.size.height))
                 }
-                let text = texts[index] as NSString
-                let textSize = textSizes[index]
-                let textOrigin = NSPoint(x: x + (group.symbol == nil ? 0 : iconBoxWidth + iconTextGap),
-                                         y: (rect.height - textSize.height) / 2)
-                text.draw(at: textOrigin, withAttributes: attributes(for: color))
-                x += widths[index] + segmentGap
+                if let text = segment.text {
+                    let size = (text as NSString).size(withAttributes: attributes(for: color))
+                    (text as NSString).draw(at: NSPoint(x: segment.x,
+                                                        y: (rect.height - size.height) / 2),
+                                            withAttributes: attributes(for: color))
+                }
             }
             return true
         }
