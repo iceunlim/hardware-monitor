@@ -97,16 +97,17 @@ public enum ByteFormat {
         return String(format: "%.1f %@%@", value, units[index], suffix)
     }
 
-    /// Bit rate, the way network tools conventionally show it.
-    public static func bitsPerSecond(_ bps: Double) -> String {
-        let units = ["bps", "Kbps", "Mbps", "Gbps"]
-        var value = max(0, bps)
+    /// 每秒字节数，与面板、菜单栏同为 100 进位、固定一位小数的口径。
+    /// 输入是采样器给出的 bit/s，输出除以 8 后用 B/s 表示。
+    public static func bytesPerSecond(_ bps: Double) -> String {
+        let units = ["B/s", "KB/s", "MB/s", "GB/s", "TB/s"]
+        let bytes = max(0, bps) / 8
+        var scale = 1.0
         var index = 0
-        while value >= 1000, index < units.count - 1 {
-            value /= 1000
+        while bytes >= scale * 99.95, index < units.count - 1 {
+            scale *= 1000
             index += 1
         }
-        if index == 0 { return "\(Int(value)) bps" }
-        return String(format: "%.1f %@", value, units[index])
+        return String(format: "%.1f %@", bytes / scale, units[index])
     }
 }

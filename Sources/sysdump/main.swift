@@ -63,7 +63,7 @@ for tick in 1...3 {
             vram used=\(gpuSnap.vramUsedBytes.map { ByteFormat.string($0) } ?? "-")  cached=\(gpuSnap.vramCachedBytes.map { ByteFormat.string($0) } ?? "-")  free=\(gpuSnap.vramFreeBytes.map { ByteFormat.string($0) } ?? "-")  total=\(gpuSnap.vramTotalBytes.map { ByteFormat.string($0) } ?? "-")  shared=\(gpuSnap.sharedMemoryBytes.map { ByteFormat.string($0) } ?? "-")
     """)
     }
-    print("      net  down=\(ByteFormat.bitsPerSecond(netSnap.downloadBps))  up=\(ByteFormat.bitsPerSecond(netSnap.uploadBps))  iface=\(netSnap.activeInterface ?? "-")")
+    print("      net  down=\(ByteFormat.bytesPerSecond(netSnap.downloadBps))  up=\(ByteFormat.bytesPerSecond(netSnap.uploadBps))  iface=\(netSnap.activeInterface ?? "-")")
 }
 
 let mem = memory.read()

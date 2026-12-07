@@ -79,14 +79,10 @@ enum MenuBarItem: String, CaseIterable, Identifiable {
         return String(format: "%4.1f°C", value)
     }
 
-    /// Bit/s at 1000-based units from the same `Num.bitRate` ladder as the
-    /// card, but with a one-letter unit and no extra padding — a MacBook menu
-    /// bar cannot spare ten characters per direction.
+    /// 与卡片共用 `Num.byteRate`：数值固定 `aa.a` 一位小数，到 100 就进位，
+    /// 不再出现三位数或丢掉小数；单位只取首字母，不补空格，保持菜单栏等宽。
     private static func rate(_ bitsPerSecond: Double) -> String {
-        let rate = Num.bitRate(bitsPerSecond)
-        let body = rate.value >= 9.95
-            ? String(format: "%3.0f", rate.value)
-            : String(format: "%3.1f", rate.value)
-        return body + String(rate.unit.prefix(1))
+        let rate = Num.byteRate(bitsPerSecond)
+        return String(format: "%4.1f", rate.value) + String(rate.unit.prefix(1))
     }
 }

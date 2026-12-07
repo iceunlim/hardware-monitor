@@ -59,30 +59,24 @@ enum Num {
         return String(format: "%.0f°", value)
     }
 
-    /// Bit/s in 1000-based units, shared by the card (full unit) and the menu
-    /// bar (single-letter unit) so both always derive from the same ladder.
-    static func bitRate(_ bitsPerSecond: Double) -> (value: Double, unit: String) {
-        let bits = max(0, bitsPerSecond)
-        let ladder: [(scale: Double, unit: String)] = [(1e9, "Gbps"), (1e6, "Mbps"), (1e3, "Kbps")]
-        var index = ladder.count - 1
-        for (candidate, entry) in ladder.enumerated() where bits >= entry.scale {
-            index = candidate
-            break
+    /// 每秒字节数，按 1000 进制分档，但达到 100 就进位到更大单位：
+    /// 100 MB/s 显示成 0.1 GB/s，数值始终是 `aa.a` 的定宽形态。
+    /// 输入沿用采样器的 bit/s，只在展示层除以 8；卡片与菜单栏共用同一分档。
+    static func byteRate(_ bitsPerSecond: Double) -> (value: Double, unit: String) {
+        let bytes = max(0, bitsPerSecond) / 8
+        let ladder: [(scale: Double, unit: String)] = [(1, "B/s"), (1e3, "KB/s"), (1e6, "MB/s"), (1e9, "GB/s")]
+        var index = 0
+        // 99.95 而非 100：再往上格式化会进位成 100.0，固定宽度会破。
+        while bytes >= ladder[index].scale * 99.95, index < ladder.count - 1 {
+            index += 1
         }
-        var scaled = bits / ladder[index].scale
-        // 999.5 起再格式化就会进位成四位数，固定宽度会破；提前升一档。
-        if scaled >= 999.5, index > 0 {
-            index -= 1
-            scaled = bits / ladder[index].scale
-        }
-        return (scaled, ladder[index].unit)
+        return (bytes / ladder[index].scale, ladder[index].unit)
     }
 
-    /// Fixed-shape bit rate: five characters of value plus a four-letter unit,
-    /// used by the network card where there is room for `Mbps`.
+    /// 定宽字节速率：四字符 `aa.a` 数值加四字符单位（如 `GB/s`），供网络卡片使用。
     static func fixedRate(_ bitsPerSecond: Double) -> (value: String, unit: String) {
-        let rate = bitRate(bitsPerSecond)
-        return (String(format: "%5.1f", rate.value), rate.unit)
+        let rate = byteRate(bitsPerSecond)
+        return (String(format: "%4.1f", rate.value), rate.unit)
     }
 
     /// Fixed-shape byte total: six characters of value plus a two-letter unit.

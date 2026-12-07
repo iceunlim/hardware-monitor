@@ -28,7 +28,10 @@ final class NetworkSamplerTests: XCTestCase {
         XCTAssertEqual(snap.uploadBps, 40_000_000, accuracy: 1.0)
         XCTAssertEqual(snap.sessionInBytes, 50_000_000, accuracy: 1.0)
         XCTAssertEqual(snap.sessionOutBytes, 10_000_000, accuracy: 1.0)
-        XCTAssertEqual(ByteFormat.bitsPerSecond(snap.downloadBps), "200.0 Mbps")
+        XCTAssertEqual(ByteFormat.bytesPerSecond(snap.downloadBps), "25.0 MB/s")
+        XCTAssertEqual(ByteFormat.bytesPerSecond(snap.uploadBps), "5.0 MB/s")
+        // 100 MB/s 即进位到 GB/s，数值始终保留一位小数。
+        XCTAssertEqual(ByteFormat.bytesPerSecond(800_000_000), "0.1 GB/s")
     }
 
     func test64BitCounterResetDoesNotCreatePhantomSpike() {

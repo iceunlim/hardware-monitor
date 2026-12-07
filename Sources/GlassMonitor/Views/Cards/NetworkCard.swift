@@ -25,25 +25,26 @@ struct NetworkCard: View {
         .glassCard(Accent.network)
     }
 
-    /// Fixed-width value and unit columns: traffic can swing from 0 to gigabits
-    /// without the card changing shape by a single point. Widths are sized for
-    /// the widest glyph run (`999.9` / `Gbps` / `MB`) plus slack, never less.
+    /// 固定宽度的数值与单位列：达到 100 就进位，数值恒为 `aa.a`，
+    /// 流量从 0 跳到 GB/s 也不会让卡片变形；箭头与读数之间留出空隙。
     private func direction(bitsPerSecond: Double, session: Double,
                            arrow: String, color: Color, trailing: Bool) -> some View {
         let rate = Num.fixedRate(bitsPerSecond)
         let total = Num.fixedBytes(session)
         return VStack(alignment: trailing ? .trailing : .leading, spacing: 2) {
-            HStack(spacing: 2) {
+            HStack(spacing: 6) {
                 if !trailing { arrowGlyph(arrow, color) }
-                Text(rate.value)
-                    .font(.mono(TypeScale.headline, .semibold))
-                    .lineLimit(1)
-                    .frame(width: 52, alignment: .trailing)
-                Text(rate.unit)
-                    .font(.mono(TypeScale.unit, .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .frame(width: 30, alignment: .leading)
+                HStack(spacing: 2) {
+                    Text(rate.value)
+                        .font(.mono(TypeScale.headline, .semibold))
+                        .lineLimit(1)
+                        .frame(width: 44, alignment: .trailing)
+                    Text(rate.unit)
+                        .font(.mono(TypeScale.unit, .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .frame(width: 30, alignment: .leading)
+                }
                 if trailing { arrowGlyph(arrow, color) }
             }
             HStack(spacing: 2) {
