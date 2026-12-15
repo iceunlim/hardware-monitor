@@ -45,11 +45,14 @@ swift build -c "$CONFIG"
 BIN="$(swift build -c "$CONFIG" --show-bin-path)/GlassMonitor"
 [[ -x "$BIN" ]] || { echo "missing $BIN" >&2; exit 1; }
 
-rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/GlassMonitor"
+STAGING="$(mktemp -d)"
+trap 'rm -rf "$STAGING"' EXIT
+STAGE_APP="$STAGING/GlassMonitor.app"
 
-cat > "$APP/Contents/Info.plist" <<PLIST
+mkdir -p "$STAGE_APP/Contents/MacOS" "$STAGE_APP/Contents/Resources"
+cp "$BIN" "$STAGE_APP/Contents/MacOS/GlassMonitor"
+
+cat > "$STAGE_APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -84,21 +87,30 @@ PLIST
 # directory directly, so the app needs no SwiftPM resource bundle.
 for lproj in Resources/*.lproj; do
   [[ -d "$lproj" ]] || continue
-  cp -R "$lproj" "$APP/Contents/Resources/"
+  cp -R "$lproj" "$STAGE_APP/Contents/Resources/"
 done
 
 if [[ -f Resources/AppIcon.png ]]; then
-  ICONDIR="$(mktemp -d)"
-  ICONSET="$ICONDIR/AppIcon.iconset"
+  ICONSET="$STAGING/AppIcon.iconset"
   mkdir -p "$ICONSET"
   for size in 16 32 128 256 512; do
     sips -z "$size" "$size" Resources/AppIcon.png --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
     sips -z "$((size * 2))" "$((size * 2))" Resources/AppIcon.png --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
   done
-  /usr/bin/iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
-  rm -rf "$ICONDIR"
+  /usr/bin/iconutil -c icns "$ICONSET" -o "$STAGE_APP/Contents/Resources/AppIcon.icns"
 fi
 
-xattr -cr "$APP"
-codesign --force --sign - --timestamp=none "$APP" >/dev/null 2>&1
+xattr -cr "$STAGE_APP"
+codesign --force --sign - --timestamp=none "$STAGE_APP" >/dev/null 2>&1
+
+# 先在临时目录组装并签名再整包替换，避免 Finder 在生成图标前扫到半成品并缓存白板图标。
+mkdir -p "$(dirname "$APP")"
+rm -rf "$APP"
+mv "$STAGE_APP" "$APP"
+touch "$APP"
+
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+if [[ -z "${CI:-}" && -x "$LSREGISTER" ]]; then
+  "$LSREGISTER" -f "$APP" >/dev/null 2>&1 || true
+fi
 echo "built $APP"
