@@ -129,9 +129,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          for dir in artifacts/GlassMonitor-*; do
-            cp "$dir"/*.zip dist/
-          done
+          find artifacts -type f -name '*.zip' -exec cp {} dist/ \;
           ls -l dist
           gh release create "$TAG" dist/*.zip \
             --target "$GITHUB_SHA" \
