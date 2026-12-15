@@ -178,7 +178,7 @@ public struct NetworkSnapshot {
 }
 
 public struct FanSample: Identifiable {
-    public let id = UUID()
+    public var id: String { channel.isEmpty ? "fan-\(index)" : channel }
     public var index: Int
     public var name: String
     /// Firmware channel key (`CPUFAN`, `SYSFAN`, `F0Ac`, …) when known.

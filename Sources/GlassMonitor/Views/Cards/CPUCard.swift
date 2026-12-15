@@ -61,9 +61,7 @@ struct CPUCard: View {
     }
 
     private var coolerText: String {
-        guard let coolerFan else { return "—" }
-        let rpm = coolerFan.currentRPM ?? 0
-        return rpm > 0 ? "\(Int(rpm.rounded())) RPM" : L10n.t("fan.stopped")
+        Num.rpm(coolerFan?.currentRPM)
     }
 
     /// Apple Silicon 不发布基础频率，也没有固件 P-State 表；两个值都缺失时

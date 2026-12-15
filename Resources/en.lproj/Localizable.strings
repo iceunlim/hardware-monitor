@@ -92,7 +92,6 @@
 "peripherals.aliasPlaceholder" = "Custom name (default: %@)";
 "peripherals.permissionHint" = "Some 2.4G peripherals need Input Monitoring to read battery";
 "peripherals.permissionChip" = "Authorize 2.4G";
-"peripherals.authorize" = "Authorize";
 
 /* Temperature channels (sysdump and future detail UI) */
 "temp.cpu.package" = "CPU Package";

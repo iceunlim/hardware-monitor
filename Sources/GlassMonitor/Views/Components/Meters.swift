@@ -1,5 +1,40 @@
 import SwiftUI
 
+private func drawAreaLine(
+    values: [Double],
+    top: Double,
+    in context: inout GraphicsContext,
+    size: CGSize,
+    color: Color,
+    lineWidth: CGFloat,
+    fillTopOpacity: Double
+) {
+    guard values.count > 1, top > 0 else { return }
+    let step = size.width / CGFloat(values.count - 1)
+    var line = Path()
+    var area = Path()
+    area.move(to: CGPoint(x: 0, y: size.height))
+
+    for (index, value) in values.enumerated() {
+        let point = CGPoint(x: CGFloat(index) * step,
+                            y: size.height - min(max(value, 0) / top, 1) * size.height)
+        if index == 0 {
+            line.move(to: point)
+        } else {
+            line.addLine(to: point)
+        }
+        area.addLine(to: point)
+    }
+    area.addLine(to: CGPoint(x: size.width, y: size.height))
+    area.closeSubpath()
+
+    context.fill(area, with: .linearGradient(
+        Gradient(colors: [color.opacity(fillTopOpacity), color.opacity(0.02)]),
+        startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+    context.stroke(line, with: .color(color.opacity(0.95)),
+                   style: StrokeStyle(lineWidth: lineWidth, lineJoin: .round))
+}
+
 /// Filled history line. Values are normalised against `ceiling` when given so
 /// a usage series does not jump every tick, or against their own maximum for
 /// bursty series such as network throughput.
@@ -11,35 +46,13 @@ struct Sparkline: View {
 
     var body: some View {
         Canvas { context, size in
-            guard values.count > 1, let top = scale(for: size.height) else { return }
-            let step = size.width / CGFloat(values.count - 1)
-            var line = Path()
-            var area = Path()
-
-            for (index, value) in values.enumerated() {
-                let point = CGPoint(x: CGFloat(index) * step,
-                                    y: size.height - min(max(value, 0) / top, 1) * size.height)
-                if index == 0 {
-                    line.move(to: point)
-                    area.move(to: CGPoint(x: 0, y: size.height))
-                    area.addLine(to: point)
-                } else {
-                    line.addLine(to: point)
-                    area.addLine(to: point)
-                }
-            }
-            area.addLine(to: CGPoint(x: size.width, y: size.height))
-            area.closeSubpath()
-
-            context.fill(area, with: .linearGradient(
-                Gradient(colors: [color.opacity(0.34), color.opacity(0.02)]),
-                startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
-            context.stroke(line, with: .color(color.opacity(0.95)),
-                           style: StrokeStyle(lineWidth: lineWidth, lineJoin: .round))
+            guard let top = scale else { return }
+            drawAreaLine(values: values, top: top, in: &context, size: size,
+                         color: color, lineWidth: lineWidth, fillTopOpacity: 0.34)
         }
     }
 
-    private func scale(for height: Double) -> Double? {
+    private var scale: Double? {
         if let ceiling, ceiling > 0 { return ceiling }
         let peak = values.max() ?? 0
         return peak > 0 ? peak * 1.15 : nil
@@ -56,28 +69,8 @@ struct DualSparkline: View {
 
     var body: some View {
         Canvas { context, size in
-            if usage.count > 1 {
-                let step = size.width / CGFloat(usage.count - 1)
-                var line = Path()
-                var area = Path()
-                for (index, value) in usage.enumerated() {
-                    let point = CGPoint(x: CGFloat(index) * step,
-                                        y: size.height - min(max(value, 0) / 100, 1) * size.height)
-                    if index == 0 {
-                        line.move(to: point)
-                        area.move(to: CGPoint(x: 0, y: size.height))
-                    }
-                    line.addLine(to: point)
-                    area.addLine(to: point)
-                }
-                area.addLine(to: CGPoint(x: size.width, y: size.height))
-                area.closeSubpath()
-                context.fill(area, with: .linearGradient(
-                    Gradient(colors: [usageColor.opacity(0.30), usageColor.opacity(0.02)]),
-                    startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
-                context.stroke(line, with: .color(usageColor.opacity(0.95)),
-                               style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
-            }
+            drawAreaLine(values: usage, top: 100, in: &context, size: size,
+                         color: usageColor, lineWidth: 1.5, fillTopOpacity: 0.30)
 
             guard temperature.count > 1 else { return }
             let range = tempRange
@@ -111,14 +104,16 @@ struct DualSparkline: View {
     }
 }
 
-/// Dot + caption used above the dual sparklines.
+/// Dot + caption used for legends above charts and under segmented bars.
 struct MiniLegend: View {
     let color: Color
     let text: String
+    var dotSize: CGFloat = 4
+    var spacing: CGFloat = 4
 
     var body: some View {
-        HStack(spacing: 4) {
-            Circle().fill(color).frame(width: 4, height: 4)
+        HStack(spacing: spacing) {
+            Circle().fill(color).frame(width: dotSize, height: dotSize)
             Text(text)
                 .font(.mono(TypeScale.caption))
                 .lineLimit(1)
@@ -152,20 +147,27 @@ struct UsageRing: View {
     }
 }
 
-/// Horizontal 0…100 bar, used for VRAM, memory segments and fan duty.
+/// Horizontal 0…100 bar, used for VRAM, memory segments and peripheral batteries.
 struct LevelBar: View {
     var fraction: Double
     var color: Color
     var height: CGFloat = 5
+    var trackColor: Color? = nil
+    var minFillWidth: CGFloat = 0
+    var animated: Bool = true
 
     var body: some View {
         GeometryReader { proxy in
+            let clamped = max(0, min(1, fraction))
+            let width = minFillWidth > 0
+                ? max(minFillWidth, clamped * proxy.size.width)
+                : clamped * proxy.size.width
             ZStack(alignment: .leading) {
-                Capsule().fill(color.opacity(0.18))
+                Capsule().fill(trackColor ?? color.opacity(0.18))
                 Capsule()
                     .fill(color)
-                    .frame(width: max(0, min(1, fraction)) * proxy.size.width)
-                    .animation(.smooth(duration: 0.4), value: fraction)
+                    .frame(width: width)
+                    .animation(animated ? .smooth(duration: 0.4) : nil, value: fraction)
             }
         }
         .frame(height: height)

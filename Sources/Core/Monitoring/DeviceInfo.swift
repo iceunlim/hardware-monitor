@@ -5,6 +5,7 @@ import IOKit.kext
 /// Static machine identity, resolved once at launch.
 public struct DeviceInfo {
     public static let shared = DeviceInfo()
+    public static let isAppleSilicon = CPUSampler.intSysctl("hw.optional.arm64") == 1
 
     public let cpuBrand: String
     public let logicalCores: Int
@@ -72,8 +73,8 @@ public struct DeviceInfo {
 
     public var shortCPUName: String {
         cpuBrand
-            .replacingOccurrences(of: "Intel(R) ", with: "")
             .replacingOccurrences(of: "Intel(R) Core(TM) ", with: "")
+            .replacingOccurrences(of: "Intel(R) ", with: "")
             .replacingOccurrences(of: "Core(TM) ", with: "")
             .replacingOccurrences(of: "(R)", with: "")
             .trimmingCharacters(in: .whitespaces)

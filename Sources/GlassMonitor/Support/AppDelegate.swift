@@ -223,17 +223,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let entry = NSMenuItem(title: item.title, action: #selector(toggleItem(_:)), keyEquivalent: "")
             entry.target = self
             entry.representedObject = item.rawValue
-            entry.state = settings.menuBarItems.contains(item) ? .on : .off
+            let selected = settings.menuBarItems.contains(item)
+            entry.state = selected ? .on : .off
+            entry.applyMonoStyle(weight: selected ? .medium : .regular)
             menu.addItem(entry)
         }
         menu.addItem(.separator())
         let updates = NSMenuItem(title: L10n.t("menu.checkUpdates"),
                                  action: #selector(checkForUpdates), keyEquivalent: "")
         updates.target = self
+        updates.applyMonoStyle()
         menu.addItem(updates)
         menu.addItem(.separator())
         let quit = NSMenuItem(title: L10n.format("menu.quit", AppInfo.displayName), action: #selector(quit), keyEquivalent: "q")
         quit.target = self
+        quit.applyMonoStyle()
         menu.addItem(quit)
         if let button = statusItem.button {
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 6), in: button)

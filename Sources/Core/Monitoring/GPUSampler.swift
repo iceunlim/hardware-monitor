@@ -131,13 +131,8 @@ public final class GPUSampler {
         return score
     }
 
-    /// Mac 上的 Intel / Apple GPU 都是核显：无独立风扇，也不发布独立功耗与
-    /// 频率通道。Apple Silicon 的 AGX 加速器没有 PCI 厂商属性，只能按 CPU
-    /// 架构判断。
-    private static let isAppleSilicon = CPUSampler.intSysctl("hw.optional.arm64") == 1
-
     private static func isIntegrated(vendor: String?) -> Bool {
-        vendor == "Intel" || vendor == "Apple" || isAppleSilicon
+        vendor == "Intel" || vendor == "Apple" || DeviceInfo.isAppleSilicon
     }
 
     // MARK: - Naming
@@ -153,7 +148,7 @@ public final class GPUSampler {
 
         // Apple Silicon 的 AGX 加速器没有 PCI 父节点，`model` 与 `vendor-id`
         // 直接挂在加速器节点上；不取这里，卡片标题就只剩一个 “GPU”。
-        if isAppleSilicon {
+        if DeviceInfo.isAppleSilicon {
             let ownVendor = vendorName(property(service, "vendor-id")) ?? "Apple"
             if let model = string(property(service, "model")) {
                 let name = model.lowercased().contains("gpu") ? model : "\(model) GPU"

@@ -23,6 +23,11 @@ enum Num {
         return "\(Int(value.rounded())) MHz"
     }
 
+    static func rpm(_ value: Double?) -> String {
+        guard let value else { return "—" }
+        return value > 0 ? "\(Int(value.rounded())) RPM" : L10n.t("fan.stopped")
+    }
+
     static func gigahertz(_ value: Double?) -> String {
         guard let value, value > 0 else { return "—" }
         return String(format: "%.2f GHz", value)

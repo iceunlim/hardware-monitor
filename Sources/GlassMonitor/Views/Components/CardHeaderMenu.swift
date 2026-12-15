@@ -73,10 +73,7 @@ struct CardHeaderMenu: View {
                 item.tag = index
                 item.state = option.isSelected ? .on : .off
                 let weight: NSFont.Weight = option.isSelected ? .medium : .regular
-                item.attributedTitle = NSAttributedString(
-                    string: option.title,
-                    attributes: [.font: NSFont.monospacedSystemFont(ofSize: TypeScale.title, weight: weight)]
-                )
+                item.applyMonoStyle(weight: weight)
                 menu.addItem(item)
             }
         }
@@ -129,5 +126,16 @@ private struct MenuAnchorView: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSView, context: Context) {
         anchor.view = nsView
+    }
+}
+
+extension NSMenuItem {
+    /// Applies the panel's `SF Mono` font without overriding text color so
+    /// AppKit keeps automatic light/dark and hover highlight inversion.
+    func applyMonoStyle(size: CGFloat = TypeScale.title, weight: NSFont.Weight = .regular) {
+        attributedTitle = NSAttributedString(
+            string: title,
+            attributes: [.font: NSFont.monospacedSystemFont(ofSize: size, weight: weight)]
+        )
     }
 }

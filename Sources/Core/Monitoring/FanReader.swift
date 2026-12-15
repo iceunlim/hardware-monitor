@@ -57,6 +57,7 @@ public final class FanReader {
 
     /// Whether this machine publishes any tachometer at all.
     public var hasFans: Bool {
+        if readSuperIO() != nil { return true }
         if !didDiscover { cachedFanKeys = discoverFanIndices(); didDiscover = true }
         return !cachedFanKeys.isEmpty
     }

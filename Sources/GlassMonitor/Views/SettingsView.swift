@@ -170,9 +170,7 @@ private struct FanSettings: View {
     }
 
     private func fanTitle(_ fan: FanSample) -> String {
-        let rpm = fan.currentRPM ?? 0
-        let value = rpm > 0 ? "\(Int(rpm.rounded())) RPM" : L10n.t("fan.stopped")
-        return "\(fan.name) · \(fan.channel) · \(value)"
+        "\(fan.name) · \(fan.channel) · \(Num.rpm(fan.currentRPM))"
     }
 
     var body: some View {

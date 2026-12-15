@@ -30,6 +30,13 @@ enum Accent {
     static let network = Color(red: 0.42, green: 0.86, blue: 0.60)
     static let thermal = Color(red: 1.0, green: 0.52, blue: 0.52)
     static let peripheral = Color(red: 0.34, green: 0.82, blue: 0.88)
+
+    enum Memory {
+        static let app = Color(red: 0.98, green: 0.76, blue: 0.44)
+        static let wired = Color(red: 0.94, green: 0.56, blue: 0.42)
+        static let compressed = Color(red: 0.78, green: 0.44, blue: 0.72)
+        static let cached = Color(red: 0.55, green: 0.72, blue: 0.55)
+    }
 }
 
 enum Panel {
@@ -51,23 +58,6 @@ extension View {
             .frame(width: Panel.cardWidth, height: Panel.cardHeight, alignment: .topLeading)
             .glassEffect(.regular.tint(tint.opacity(0.28)).interactive(),
                          in: .rect(cornerRadius: Panel.corner))
-    }
-}
-
-/// Large figure + unit, the visual anchor of every card.
-struct MetricValue: View {
-    let value: String
-    var unit: String?
-    var font: Font = .mono(TypeScale.display, .semibold)
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(value).font(font)
-            if let unit {
-                Text(unit).font(.mono(TypeScale.title, .medium))
-                    .foregroundStyle(.secondary)
-            }
-        }
     }
 }
 

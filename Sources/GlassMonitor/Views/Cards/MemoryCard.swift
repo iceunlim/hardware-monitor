@@ -7,6 +7,15 @@ struct MemoryCard: View {
 
     private var memory: MemorySnapshot { snapshot.memory }
 
+    private var segments: [(bytes: Double, color: Color, label: String)] {
+        [
+            (memory.appBytes, Accent.Memory.app, L10n.t("memory.legend.app")),
+            (memory.wiredBytes, Accent.Memory.wired, L10n.t("memory.legend.wired")),
+            (memory.compressedBytes, Accent.Memory.compressed, L10n.t("memory.legend.compressed")),
+            (memory.cachedBytes, Accent.Memory.cached, L10n.t("memory.legend.cached")),
+        ]
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             CardHeader(title: L10n.t("memory.title"), systemImage: "memorychip", tint: Accent.memory)
@@ -25,22 +34,14 @@ struct MemoryCard: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                SegmentedBar(segments: [
-                    (memory.appBytes, Color(red: 0.98, green: 0.76, blue: 0.44)),
-                    (memory.wiredBytes, Color(red: 0.94, green: 0.56, blue: 0.42)),
-                    (memory.compressedBytes, Color(red: 0.78, green: 0.44, blue: 0.72)),
-                    (memory.cachedBytes, Color(red: 0.55, green: 0.72, blue: 0.55)),
-                ])
-                .frame(height: 6)
+                SegmentedBar(segments: segments.map { ($0.bytes, $0.color) })
+                    .frame(height: 6)
 
                 HStack(spacing: 8) {
-                    Legend(color: Color(red: 0.98, green: 0.76, blue: 0.44), text: L10n.t("memory.legend.app"))
-                    Legend(color: Color(red: 0.94, green: 0.56, blue: 0.42), text: L10n.t("memory.legend.wired"))
-                    Legend(color: Color(red: 0.78, green: 0.44, blue: 0.72), text: L10n.t("memory.legend.compressed"))
-                    Legend(color: Color(red: 0.55, green: 0.72, blue: 0.55), text: L10n.t("memory.legend.cached"))
+                    ForEach(segments, id: \.label) { segment in
+                        MiniLegend(color: segment.color, text: segment.label, dotSize: 5, spacing: 3)
+                    }
                 }
-                .font(.mono(TypeScale.caption))
-                .foregroundStyle(.secondary)
 
                 Sparkline(values: history, color: Accent.memory, ceiling: 100)
                     .frame(height: 20)
@@ -71,18 +72,6 @@ struct SegmentedBar: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
-struct Legend: View {
-    let color: Color
-    let text: String
-
-    var body: some View {
-        HStack(spacing: 3) {
-            Circle().fill(color).frame(width: 5, height: 5)
-            Text(text)
         }
     }
 }

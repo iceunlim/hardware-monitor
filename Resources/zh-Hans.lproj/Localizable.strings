@@ -92,7 +92,6 @@
 "peripherals.aliasPlaceholder" = "自定义名称（默认：%@）";
 "peripherals.permissionHint" = "部分 2.4G 外设需授予“输入监控”权限以读取电量";
 "peripherals.permissionChip" = "2.4G 外设需授权";
-"peripherals.authorize" = "去授权";
 
 /* 温度通道（sysdump 与后续详情界面） */
 "temp.cpu.package" = "CPU 封装";

@@ -41,7 +41,15 @@ struct PeripheralChip: View {
                         .foregroundStyle(.green)
                 }
 
-                MiniBatteryBar(percent: device.percent, chargingState: device.chargingState)
+                LevelBar(
+                    fraction: Double(device.percent ?? 0) / 100,
+                    color: barColor,
+                    height: 5,
+                    trackColor: Color.primary.opacity(0.15),
+                    minFillWidth: device.percent == nil ? 0 : 3,
+                    animated: false
+                )
+                .frame(width: 18)
 
                 Text(device.percent.map { "\($0)%" } ?? "—")
                     .font(.mono(TypeScale.unit, .semibold))
@@ -132,6 +140,17 @@ struct PeripheralChip: View {
         return .primary
     }
 
+    private var barColor: Color {
+        if device.chargingState == .charging || device.chargingState == .full {
+            return .green
+        }
+        if let pct = device.percent {
+            if pct <= 15 { return .red }
+            if pct <= 30 { return .orange }
+        }
+        return .green
+    }
+
     private var tooltipText: String {
         var parts: [String] = []
         if let customName = customName?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -149,34 +168,6 @@ struct PeripheralChip: View {
         if device.isAsleep { parts.append(L10n.t("peripherals.asleep")) }
         if let mv = device.voltageMillivolts { parts.append("\(mv) mV") }
         return parts.joined(separator: " · ")
-    }
-}
-
-private struct MiniBatteryBar: View {
-    let percent: Int?
-    let chargingState: PeripheralBattery.ChargingState
-
-    var body: some View {
-        ZStack(alignment: .leading) {
-            Capsule()
-                .fill(Color.primary.opacity(0.15))
-            if let percent {
-                let fraction = CGFloat(min(100, max(0, percent))) / 100
-                Capsule()
-                    .fill(barColor(for: percent))
-                    .frame(width: max(3, 18 * fraction))
-            }
-        }
-        .frame(width: 18, height: 5)
-    }
-
-    private func barColor(for percent: Int) -> Color {
-        if chargingState == .charging || chargingState == .full {
-            return .green
-        }
-        if percent <= 15 { return .red }
-        if percent <= 30 { return .orange }
-        return .green
     }
 }
 

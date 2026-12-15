@@ -18,8 +18,6 @@ public final class HardwareMonitor: ObservableObject {
     @Published public private(set) var interfaceUploadHistories: [String: [Double]] = [:]
     @Published public private(set) var cpuTempHistory: [Double] = []
     @Published public private(set) var gpuTempHistories: [String: [Double]] = [:]
-    @Published public private(set) var sessionPeakDownload: Double = 0
-    @Published public private(set) var sessionPeakUpload: Double = 0
     @Published public private(set) var isSampling = false
     @Published public private(set) var peripherals: [PeripheralBattery] = []
     @Published public private(set) var peripheralsNeedInputMonitoring = false
@@ -153,8 +151,11 @@ public final class HardwareMonitor: ObservableObject {
         next.fans = fans.read()
         next.temperatures = temperatures.read()
         next.cpu.temperatureC = next.cpuTemperature
-        if next.gpu.temperatureC == nil { next.gpu.temperatureC = temperatures.gpuTemperature }
-        next.gpus[0] = next.gpu
+        let fallbackGPUTemp = next.temperatures.first { $0.group == .gpu }?.celsius
+        for index in next.gpus.indices where next.gpus[index].temperatureC == nil {
+            next.gpus[index].temperatureC = fallbackGPUTemp
+        }
+        next.gpu = next.gpus[0]
 
         let download = next.network.downloadBps
         let upload = next.network.uploadBps
@@ -169,8 +170,6 @@ public final class HardwareMonitor: ObservableObject {
             self.append(next.memory.pressurePercent, to: \.memoryHistory, scaling: 1)
             self.append(next.cpu.temperatureC ?? self.cpuTempHistory.last ?? 0,
                         to: \.cpuTempHistory, scaling: 1)
-            self.sessionPeakDownload = max(self.sessionPeakDownload, download)
-            self.sessionPeakUpload = max(self.sessionPeakUpload, upload)
         }
     }
 

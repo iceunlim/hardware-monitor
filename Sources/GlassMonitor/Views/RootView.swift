@@ -309,7 +309,6 @@ private struct FanChip: View {
     }
 
     private var value: String {
-        guard let rpm = fan.currentRPM else { return "—" }
-        return rpm > 0 ? "\(Int(rpm.rounded())) RPM" : L10n.t("fan.stopped")
+        Num.rpm(fan.currentRPM)
     }
 }
