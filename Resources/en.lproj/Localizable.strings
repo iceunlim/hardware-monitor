@@ -40,6 +40,7 @@
 "menu.interval.3s" = "Every 3s";
 "menu.interval.5s" = "Every 5s";
 "menu.perCore" = "Show per-core load";
+"menu.peripherals" = "Show peripheral batteries";
 "menu.launchAtLogin" = "Launch at Login";
 "menu.language" = "Language";
 "language.system" = "Follow System";
@@ -72,6 +73,21 @@
 "memory.legend.compressed" = "Compressed";
 "memory.legend.cached" = "Cached";
 "network.titleWithInterface" = "Network %@";
+
+/* Peripherals */
+"peripherals.title" = "Peripherals";
+"peripherals.refresh" = "Refresh peripheral batteries";
+"peripherals.charging" = "Charging";
+"peripherals.full" = "Full";
+"peripherals.asleep" = "Asleep";
+"peripherals.generic.keyboard" = "Wireless Keyboard";
+"peripherals.generic.mouse" = "Wireless Mouse";
+"peripherals.generic.device" = "Wireless Device";
+"peripherals.rename" = "Rename…";
+"peripherals.aliasPlaceholder" = "Custom name (default: %@)";
+"peripherals.permissionHint" = "Some 2.4G peripherals need Input Monitoring to read battery";
+"peripherals.permissionChip" = "Authorize 2.4G";
+"peripherals.authorize" = "Authorize";
 
 /* Temperature channels (sysdump and future detail UI) */
 "temp.cpu.package" = "CPU Package";

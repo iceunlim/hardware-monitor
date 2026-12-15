@@ -33,6 +33,7 @@ enum SelfShot {
         window.makeKeyAndOrderFront(nil)
         application.activate(ignoringOtherApps: true)
         monitor.start(interval: 1)
+        monitor.refreshPeripherals(force: true)
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 9) {
             exit(0)

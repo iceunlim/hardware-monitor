@@ -56,9 +56,17 @@ struct SettingsView: View {
 
 private struct GeneralSettings: View {
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var monitor: HardwareMonitor
 
     private var languageBinding: Binding<AppLanguage> {
         Binding(get: { settings.language }, set: { settings.setLanguage($0) })
+    }
+
+    private func aliasBinding(for id: String) -> Binding<String> {
+        Binding(
+            get: { settings.peripheralAliases[id] ?? "" },
+            set: { settings.setPeripheralAlias($0, for: id) }
+        )
     }
 
     var body: some View {
@@ -91,9 +99,40 @@ private struct GeneralSettings: View {
                 Toggle(L10n.t("menu.perCore"), isOn: $settings.showsPerCore)
             }
 
+            Section(L10n.t("peripherals.title")) {
+                Toggle(L10n.t("menu.peripherals"), isOn: $settings.showsPeripherals)
+                if settings.showsPeripherals {
+                    ForEach(monitor.peripherals) { device in
+                        let fallback = PeripheralChip.defaultDisplayName(for: device)
+                        HStack(spacing: 8) {
+                            Image(systemName: PeripheralChip.iconName(for: device.kind))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 16)
+                            TextField(
+                                "",
+                                text: aliasBinding(for: device.id),
+                                prompt: Text(L10n.format("peripherals.aliasPlaceholder", fallback))
+                            )
+                            if let alias = settings.peripheralAliases[device.id], !alias.isEmpty {
+                                Button {
+                                    settings.setPeripheralAlias("", for: device.id)
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+
         }
         .formStyle(.grouped)
         .padding(20)
+        .onAppear {
+            monitor.refreshPeripherals(force: false)
+        }
     }
 }
 

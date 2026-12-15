@@ -40,6 +40,7 @@
 "menu.interval.3s" = "每 3 秒";
 "menu.interval.5s" = "每 5 秒";
 "menu.perCore" = "显示每核心负载";
+"menu.peripherals" = "显示外设电量";
 "menu.launchAtLogin" = "开机自启";
 "menu.language" = "语言";
 "language.system" = "跟随系统";
@@ -72,6 +73,21 @@
 "memory.legend.compressed" = "已压缩";
 "memory.legend.cached" = "缓存";
 "network.titleWithInterface" = "网络 %@";
+
+/* 外设电量 */
+"peripherals.title" = "外设电量";
+"peripherals.refresh" = "刷新外设电量";
+"peripherals.charging" = "充电中";
+"peripherals.full" = "已充满";
+"peripherals.asleep" = "休眠";
+"peripherals.generic.keyboard" = "无线键盘";
+"peripherals.generic.mouse" = "无线鼠标";
+"peripherals.generic.device" = "无线外设";
+"peripherals.rename" = "自定义名称…";
+"peripherals.aliasPlaceholder" = "自定义名称（默认：%@）";
+"peripherals.permissionHint" = "部分 2.4G 外设需授予“输入监控”权限以读取电量";
+"peripherals.permissionChip" = "2.4G 外设需授权";
+"peripherals.authorize" = "去授权";
 
 /* 温度通道（sysdump 与后续详情界面） */
 "temp.cpu.package" = "CPU 封装";

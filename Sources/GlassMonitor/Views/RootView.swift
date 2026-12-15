@@ -6,6 +6,9 @@ struct PanelBody: View {
     let snapshot: SystemSnapshot
     var histories = PanelBody.Histories()
     var interval: TimeInterval = 2
+    var peripherals: [PeripheralBattery] = []
+    var peripheralsNeedInputMonitoring = false
+    var onRefreshPeripherals: (() -> Void)? = nil
     var onOpenSettings: (() -> Void)? = nil
     @EnvironmentObject private var settings: AppSettings
 
@@ -44,47 +47,80 @@ struct PanelBody: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(identityLine)
-                    .font(.mono(TypeScale.body, .semibold))
-                    .lineLimit(1)
-                FanFlow(spacing: 6, lineSpacing: 4) {
-                    Text(Num.uptime(DeviceInfo.shared.uptime))
-                        .font(.mono(TypeScale.caption))
-                        .foregroundStyle(.secondary)
-                    ForEach(headerFans, id: \.channel) { fan in
-                        FanChip(fan: fan)
+        let showsPeripheralRow = settings.showsPeripherals
+            && (!peripherals.isEmpty || peripheralsNeedInputMonitoring)
+
+        return Group {
+            if showsPeripheralRow {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: 8) {
+                        FanFlow(spacing: 6, lineSpacing: 5) {
+                            ForEach(peripherals) { device in
+                                PeripheralChip(
+                                    device: device,
+                                    customName: settings.peripheralAliases[device.id],
+                                    onRefresh: onRefreshPeripherals,
+                                    onRename: openSettings
+                                )
+                            }
+                            if peripheralsNeedInputMonitoring {
+                                PeripheralPermissionChip()
+                            }
+                        }
+                        Spacer(minLength: 4)
+                        settingsButton
+                    }
+
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.08))
+                        .frame(height: 0.5)
+
+                    FanFlow(spacing: 6, lineSpacing: 5, pinLastToTrailing: true) {
+                        ForEach(headerFans, id: \.channel) { fan in
+                            FanChip(fan: fan)
+                        }
+                        uptimeLabel
                     }
                 }
+            } else {
+                HStack(alignment: .top, spacing: 8) {
+                    FanFlow(spacing: 6, lineSpacing: 5, pinLastToTrailing: true) {
+                        ForEach(headerFans, id: \.channel) { fan in
+                            FanChip(fan: fan)
+                        }
+                        uptimeLabel
+                    }
+                    Spacer(minLength: 6)
+                    settingsButton
+                }
             }
-
-            Spacer(minLength: 6)
-
-            Button {
-                onOpenSettings?()
-                NotificationCenter.default.post(name: .openSettingsWindow, object: nil)
-            } label: {
-                Image(systemName: "slider.horizontal.3")
-            }
-            .accessibilityLabel(L10n.t("settings.open"))
-            .fixedSize()
         }
-        .controlSize(.small)
-        .buttonStyle(.glass)
         .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
     }
 
-    /// 顶栏只放卡片里没有的信息：机型、系统版本、开机时长与风扇转速。
-    /// CPU、内存、网卡等卡片已有的读数不再重复。
-    private var identityLine: String {
-        let info = DeviceInfo.shared
-        var parts = [info.macModel, "macOS \(info.shortOSVersion)"]
-        if info.isHackintosh { parts.append("Hackintosh") }
-        return parts.joined(separator: " · ")
+    private var uptimeLabel: some View {
+        Text(Num.uptime(DeviceInfo.shared.uptime))
+            .font(.mono(TypeScale.caption))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+    }
+
+    private var settingsButton: some View {
+        Button(action: openSettings) {
+            Image(systemName: "slider.horizontal.3")
+        }
+        .controlSize(.small)
+        .buttonStyle(.glass)
+        .accessibilityLabel(L10n.t("settings.open"))
+        .fixedSize()
+    }
+
+    private func openSettings() {
+        onOpenSettings?()
+        NotificationCenter.default.post(name: .openSettingsWindow, object: nil)
     }
 
     /// 自动模式只列当前在转的风扇；关掉自动后完全按用户勾选显示。
@@ -154,52 +190,90 @@ struct RootView: View {
             upload: monitor.uploadHistory,
             cpuTemp: monitor.cpuTempHistory,
             gpuTemp: monitor.gpuTempHistories
-        ), interval: monitor.interval, onOpenSettings: onOpenSettings)
+        ), interval: monitor.interval,
+                  peripherals: monitor.peripherals,
+                  peripheralsNeedInputMonitoring: monitor.peripheralsNeedInputMonitoring,
+                  onRefreshPeripherals: { monitor.refreshPeripherals(force: true) },
+                  onOpenSettings: onOpenSettings)
         .environmentObject(settings)
         .padding(Panel.spacing)
     }
 }
-/// 顶栏的风扇标签流式布局：一行放不下就换行，面板高度跟着内容增长。
+/// 顶栏的风扇与外设标签流式布局：一行放不下就自动换行，每行垂直居中，
+/// 可将末尾的运行时长固定贴齐右下角。
 private struct FanFlow: Layout {
     var spacing: CGFloat = 6
     var lineSpacing: CGFloat = 4
+    var pinLastToTrailing: Bool = false
+
+    private struct LineItem {
+        let subview: LayoutSubview
+        let size: CGSize
+        let xOffset: CGFloat
+    }
+
+    private struct Line {
+        var items: [LineItem] = []
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    private func computeLines(subviews: Subviews, maxWidth: CGFloat) -> [Line] {
+        var lines: [Line] = []
+        var current = Line()
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            let nextX = current.items.isEmpty ? 0 : current.width + spacing
+            if !current.items.isEmpty, nextX + size.width > maxWidth {
+                lines.append(current)
+                current = Line()
+            }
+            let xOffset = current.items.isEmpty ? 0 : current.width + spacing
+            current.items.append(LineItem(subview: subview, size: size, xOffset: xOffset))
+            current.width = xOffset + size.width
+            current.height = max(current.height, size.height)
+        }
+        if !current.items.isEmpty {
+            lines.append(current)
+        }
+        return lines
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let maxWidth = proposal.width ?? .infinity
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var rowHeight: CGFloat = 0
-        var width: CGFloat = 0
-
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > maxWidth {
-                x = 0
-                y += rowHeight + lineSpacing
-                rowHeight = 0
-            }
-            width = max(width, x + size.width)
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-        }
-        return CGSize(width: min(width, maxWidth), height: y + rowHeight)
+        let lines = computeLines(subviews: subviews, maxWidth: maxWidth)
+        let contentWidth = lines.map(\.width).max() ?? 0
+        let totalHeight = lines.isEmpty
+            ? 0
+            : lines.map(\.height).reduce(0, +) + CGFloat(max(0, lines.count - 1)) * lineSpacing
+        let width = (pinLastToTrailing && subviews.count > 1 && maxWidth.isFinite)
+            ? maxWidth
+            : min(contentWidth, maxWidth)
+        return CGSize(width: width, height: totalHeight)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX
+        let lines = computeLines(subviews: subviews, maxWidth: bounds.width)
         var y = bounds.minY
-        var rowHeight: CGFloat = 0
 
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x > bounds.minX, x + size.width > bounds.maxX {
-                x = bounds.minX
-                y += rowHeight + lineSpacing
-                rowHeight = 0
+        for lineIndex in lines.indices {
+            let line = lines[lineIndex]
+            for itemIndex in line.items.indices {
+                let item = line.items[itemIndex]
+                let isPinnedLast = pinLastToTrailing
+                    && subviews.count > 1
+                    && lineIndex == lines.count - 1
+                    && itemIndex == line.items.count - 1
+                let x = isPinnedLast
+                    ? (bounds.maxX - item.size.width)
+                    : (bounds.minX + item.xOffset)
+                let itemY = y + (line.height - item.size.height) / 2
+                item.subview.place(at: CGPoint(x: x, y: itemY),
+                                   anchor: .topLeading,
+                                   proposal: .init(item.size))
             }
-            subview.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: .init(size))
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
+            y += line.height + lineSpacing
         }
     }
 }

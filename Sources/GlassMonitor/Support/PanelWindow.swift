@@ -76,6 +76,7 @@ final class MenuBarPanel: NSPanel {
 @MainActor
 final class PanelController {
     private let statusItem: NSStatusItem
+    private let monitor: HardwareMonitor
     private let panel: MenuBarPanel
     private let width: CGFloat
     private let maxHeight: CGFloat
@@ -90,6 +91,7 @@ final class PanelController {
 
     init(statusItem: NSStatusItem, monitor: HardwareMonitor, settings: AppSettings) {
         self.statusItem = statusItem
+        self.monitor = monitor
         width = Panel.cardWidth * 2 + Panel.spacing * 3
         // Use the tightest screen so the same SwiftUI height cap is valid
         // wherever the status item currently lives.
@@ -127,11 +129,13 @@ final class PanelController {
         isShown = true
         button.highlight(true)
         installMonitors()
+        monitor.setPanelVisible(true)
     }
 
     func hide() {
         guard isShown else { return }
         isShown = false
+        monitor.setPanelVisible(false)
         removeMonitors()
         statusItem.button?.highlight(false)
         panel.orderOut(nil)

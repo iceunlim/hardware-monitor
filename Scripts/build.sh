@@ -75,6 +75,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSSupportsAutomaticTermination</key><false/>
 	<key>NSHumanReadableCopyright</key><string>Local build. No telemetry, no network.</string>
+	<key>NSInputMonitoringUsageDescription</key><string>Used to query battery level and charging status from 2.4G wireless peripheral receivers without recording any input.</string>
 </dict>
 </plist>
 PLIST

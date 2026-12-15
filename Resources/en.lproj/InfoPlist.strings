@@ -1,2 +1,3 @@
 "CFBundleName" = "GlassMonitor";
 "CFBundleDisplayName" = "GlassMonitor";
+"NSInputMonitoringUsageDescription" = "Used to query battery level and charging status from 2.4G wireless peripheral receivers without recording any input.";

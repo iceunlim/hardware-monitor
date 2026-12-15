@@ -103,3 +103,24 @@ print("\nTEMPERATURES (\(temps.count))")
 for temp in temps {
     print("  \(temp.key)  \(temp.label.padding(toLength: 16, withPad: " ", startingAt: 0)) [\(temp.group.rawValue)] \(f1(temp.celsius))C")
 }
+
+let peripheralReader = PeripheralBatteryReader()
+let peripheralScan = peripheralReader.readAll()
+print("\nPERIPHERALS (\(peripheralScan.devices.count))")
+for dev in peripheralScan.devices {
+    let pct = dev.percent.map { "\($0)%" } ?? "-"
+    let mv = dev.voltageMillivolts.map { "  \($0)mV" } ?? ""
+    let asleep = dev.isAsleep ? "  [asleep]" : ""
+    print("  \(dev.name) [\(dev.kind.rawValue)/\(dev.transport.rawValue)]  battery=\(pct)  state=\(dev.chargingState.rawValue)\(mv)\(asleep)")
+}
+if peripheralScan.needsInputMonitoring {
+    let blocked = peripheralScan.blockedDevices.isEmpty ? "2.4G HID" : peripheralScan.blockedDevices.joined(separator: ", ")
+    print("  inputMonitoringRequired=true  blocked=\(blocked)")
+}
+if CommandLine.arguments.contains("--hid-dump") {
+    let lines = PeripheralBatteryReader.enumerateVendorHIDDevices()
+    print("\nVENDOR HID INTERFACES (\(lines.count))")
+    for line in lines {
+        print("  \(line)")
+    }
+}

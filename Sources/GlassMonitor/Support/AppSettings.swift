@@ -50,6 +50,12 @@ final class AppSettings: ObservableObject {
     @Published var showsPerCore: Bool {
         didSet { Self.defaults.set(showsPerCore, forKey: "showsPerCore") }
     }
+    @Published var showsPeripherals: Bool {
+        didSet { Self.defaults.set(showsPeripherals, forKey: "showsPeripherals") }
+    }
+    @Published var peripheralAliases: [String: String] {
+        didSet { Self.defaults.set(peripheralAliases, forKey: "peripheralAliases") }
+    }
     @Published var curveMinutes: Double {
         didSet { Self.defaults.set(curveMinutes, forKey: "curveMinutes") }
     }
@@ -89,6 +95,8 @@ final class AppSettings: ObservableObject {
     init() {
         interval = Self.defaults.object(forKey: "interval") as? Double ?? 2
         showsPerCore = Self.defaults.object(forKey: "showsPerCore") as? Bool ?? true
+        showsPeripherals = Self.defaults.object(forKey: "showsPeripherals") as? Bool ?? true
+        peripheralAliases = Self.defaults.dictionary(forKey: "peripheralAliases") as? [String: String] ?? [:]
         curveMinutes = Self.defaults.object(forKey: "curveMinutes") as? Double ?? 5
         autoCheckUpdates = Self.defaults.object(forKey: "autoCheckUpdates") as? Bool ?? true
         autoInstallUpdates = Self.defaults.object(forKey: "autoInstallUpdates") as? Bool ?? false
@@ -106,6 +114,15 @@ final class AppSettings: ObservableObject {
         if menuBarItems.isEmpty { menuBarItems = [.cpuTemp, .gpuTemp] }
         language = AppLanguage.current
         refreshLaunchAtLogin()
+    }
+
+    func setPeripheralAlias(_ alias: String, for id: String) {
+        let trimmed = alias.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            peripheralAliases.removeValue(forKey: id)
+        } else {
+            peripheralAliases[id] = trimmed
+        }
     }
 
     func refreshLaunchAtLogin() {

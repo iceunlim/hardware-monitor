@@ -19,6 +19,8 @@ public final class HardwareMonitor: ObservableObject {
     @Published public private(set) var sessionPeakDownload: Double = 0
     @Published public private(set) var sessionPeakUpload: Double = 0
     @Published public private(set) var isSampling = false
+    @Published public private(set) var peripherals: [PeripheralBattery] = []
+    @Published public private(set) var peripheralsNeedInputMonitoring = false
 
     public let deviceInfo = DeviceInfo.shared
     public private(set) var interval: TimeInterval = 2
@@ -29,14 +31,22 @@ public final class HardwareMonitor: ObservableObject {
     private let gpu = GPUSampler()
     private let fans = FanReader()
     private let temperatures = TemperatureReader()
+    private let peripheralReader = PeripheralBatteryReader()
 
     private let queue = DispatchQueue(label: "glassmonitor.sampling", qos: .utility)
+    private let peripheralQueue = DispatchQueue(label: "glassmonitor.peripherals", qos: .utility)
     private var timer: DispatchSourceTimer?
+    private var peripheralTimer: DispatchSourceTimer?
+    private var lastPeripheralRefresh: Date = .distantPast
+    private var hasPeripheralSnapshot = false
     private let historyLength = 300
 
     public init() {}
 
-    deinit { timer?.cancel() }
+    deinit {
+        timer?.cancel()
+        peripheralTimer?.cancel()
+    }
 
     public func start(interval: TimeInterval = 2) {
         stop()
@@ -61,7 +71,53 @@ public final class HardwareMonitor: ObservableObject {
     public func stop() {
         timer?.cancel()
         timer = nil
+        peripheralQueue.async { [weak self] in
+            self?.peripheralTimer?.cancel()
+            self?.peripheralTimer = nil
+        }
         DispatchQueue.main.async { self.isSampling = false }
+    }
+
+    /// Starts low-frequency peripheral battery polling only while the panel is
+    /// visible so wireless mice and keyboards can sleep undisturbed otherwise.
+    public func setPanelVisible(_ visible: Bool) {
+        peripheralQueue.async { [weak self] in
+            guard let self else { return }
+            if visible {
+                self.refreshPeripheralsOnQueue(force: !self.hasPeripheralSnapshot)
+                self.peripheralTimer?.cancel()
+                let source = DispatchSource.makeTimerSource(queue: self.peripheralQueue)
+                source.schedule(deadline: .now() + 30, repeating: 30)
+                source.setEventHandler { [weak self] in
+                    self?.refreshPeripheralsOnQueue(force: true)
+                }
+                self.peripheralTimer = source
+                source.resume()
+            } else {
+                self.peripheralTimer?.cancel()
+                self.peripheralTimer = nil
+            }
+        }
+    }
+
+    public func refreshPeripherals(force: Bool = false) {
+        peripheralQueue.async { [weak self] in
+            self?.refreshPeripheralsOnQueue(force: force)
+        }
+    }
+
+    private func refreshPeripheralsOnQueue(force: Bool) {
+        let now = Date()
+        if !force && now.timeIntervalSince(lastPeripheralRefresh) < 5 {
+            return
+        }
+        lastPeripheralRefresh = now
+        let result = peripheralReader.readAll()
+        hasPeripheralSnapshot = !result.devices.isEmpty || result.needsInputMonitoring
+        DispatchQueue.main.async {
+            self.peripherals = result.devices
+            self.peripheralsNeedInputMonitoring = result.needsInputMonitoring
+        }
     }
 
     public func updateInterval(_ newValue: TimeInterval) {

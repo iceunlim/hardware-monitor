@@ -1,2 +1,3 @@
 "CFBundleName" = "玻璃监控";
 "CFBundleDisplayName" = "玻璃监控";
+"NSInputMonitoringUsageDescription" = "用于通过 2.4G 无线接收器读取键鼠电量与充电状态，不会记录任何按键或鼠标输入。";
