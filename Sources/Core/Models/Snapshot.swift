@@ -76,8 +76,10 @@ public struct MemorySnapshot {
     public init() {}
 }
 
-public struct NetworkInterfaceSample {
+public struct NetworkInterfaceSample: Identifiable {
+    public var id: String { name }
     public var name: String
+    public var displayName: String?
     /// Download throughput in bits per second (bit/s).
     public var downloadBps: Double
     /// Upload throughput in bits per second (bit/s).
@@ -86,19 +88,26 @@ public struct NetworkInterfaceSample {
     public var sessionInBytes: Double
     public var sessionOutBytes: Double
     public var isActive: Bool
+    public var isVirtual: Bool
 
-    public init(name: String, downloadBps: Double, uploadBps: Double,
-                sessionInBytes: Double, sessionOutBytes: Double, isActive: Bool) {
+    public init(name: String, displayName: String? = nil, downloadBps: Double, uploadBps: Double,
+                sessionInBytes: Double, sessionOutBytes: Double, isActive: Bool,
+                isVirtual: Bool = false) {
         self.name = name
+        self.displayName = displayName
         self.downloadBps = downloadBps
         self.uploadBps = uploadBps
         self.sessionInBytes = sessionInBytes
         self.sessionOutBytes = sessionOutBytes
         self.isActive = isActive
+        self.isVirtual = isVirtual
     }
 }
 
 public struct NetworkSnapshot {
+    public static let allInterfacesID = "__all__"
+    private static let tunnelPrefixes = ["utun", "ipsec", "ppp", "tun", "tap"]
+
     /// Aggregate download throughput across physical interfaces, in bits per second (bit/s).
     public var downloadBps: Double = 0
     /// Aggregate upload throughput across physical interfaces, in bits per second (bit/s).
@@ -109,6 +118,63 @@ public struct NetworkSnapshot {
     public var activeInterface: String?
 
     public init() {}
+
+    /// Interfaces presented in the picker: all non-virtual interfaces (`en*`,
+    /// `bond*`) plus tunnel/VPN interfaces that are active or moved traffic.
+    public var selectableInterfaces: [NetworkInterfaceSample] {
+        interfaces.filter { iface in
+            if !iface.isVirtual { return true }
+            if iface.name == activeInterface { return true }
+            let isTunnel = Self.tunnelPrefixes.contains { iface.name.hasPrefix($0) }
+            return isTunnel && (iface.isActive || iface.sessionInBytes > 0 || iface.sessionOutBytes > 0)
+        }
+        .sorted { lhs, rhs in
+            let lPrimary = lhs.name == activeInterface
+            let rPrimary = rhs.name == activeInterface
+            if lPrimary != rPrimary { return lPrimary }
+            if lhs.isVirtual != rhs.isVirtual { return !lhs.isVirtual }
+            return lhs.name < rhs.name
+        }
+    }
+
+    /// Resolves either `"__all__"` (aggregate physical), an explicit BSD name,
+    /// or `nil` (Auto: follows `activeInterface` / busiest physical NIC).
+    public func resolved(selecting selection: String?) -> NetworkSnapshot {
+        if selection == Self.allInterfacesID {
+            return self
+        }
+        if let explicit = selection,
+           let matched = interfaces.first(where: { $0.name == explicit }) {
+            return singleSnapshot(for: matched)
+        }
+        if let primary = activeInterface,
+           let matched = interfaces.first(where: { $0.name == primary }) {
+            return singleSnapshot(for: matched)
+        }
+        if let busiest = interfaces
+            .filter({ !$0.isVirtual })
+            .max(by: { ($0.downloadBps + $0.uploadBps) < ($1.downloadBps + $1.uploadBps) }) {
+            return singleSnapshot(for: busiest)
+        }
+        return self
+    }
+
+    /// Returns `nil` when aggregate histories should be used, or the resolved
+    /// interface BSD name for per-interface chart histories.
+    public func resolvedHistoryKey(selecting selection: String?) -> String? {
+        guard selection != Self.allInterfacesID else { return nil }
+        return resolved(selecting: selection).activeInterface
+    }
+
+    private func singleSnapshot(for iface: NetworkInterfaceSample) -> NetworkSnapshot {
+        var copy = self
+        copy.downloadBps = iface.downloadBps
+        copy.uploadBps = iface.uploadBps
+        copy.sessionInBytes = iface.sessionInBytes
+        copy.sessionOutBytes = iface.sessionOutBytes
+        copy.activeInterface = iface.name
+        return copy
+    }
 }
 
 public struct FanSample: Identifiable {

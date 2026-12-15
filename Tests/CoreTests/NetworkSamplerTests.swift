@@ -148,4 +148,128 @@ final class NetworkSamplerTests: XCTestCase {
         XCTAssertEqual(snap.downloadBps, 100_000_000, accuracy: 1.0)
         XCTAssertEqual(snap.uploadBps, 0)
     }
+
+    func testBondLinkAggregationDoesNotDoubleCountAggregate() {
+        var now: TimeInterval = 10.0
+        var reading = NetworkSampler.CounterReading(
+            counters: [
+                "en0": .init(received: 1_000_000, sent: 0),
+                "en1": .init(received: 1_000_000, sent: 0),
+                "bond0": .init(received: 2_000_000, sent: 0),
+            ],
+            is64Bit: true
+        )
+        let sampler = NetworkSampler(now: { now }, counters: { reading }, primaryInterface: { "bond0" })
+        _ = sampler.read()
+
+        now = 11.0
+        reading = NetworkSampler.CounterReading(
+            counters: [
+                "en0": .init(received: 11_000_000, sent: 0),
+                "en1": .init(received: 6_000_000, sent: 0),
+                "bond0": .init(received: 17_000_000, sent: 0),
+            ],
+            is64Bit: true
+        )
+        let snap = sampler.read()
+        // Aggregate counts physical member NICs only (10 MB + 5 MB = 15 MB/s = 120 Mbps), not 240 Mbps.
+        XCTAssertEqual(snap.downloadBps, 120_000_000, accuracy: 1.0)
+        let bond = snap.interfaces.first { $0.name == "bond0" }
+        XCTAssertEqual(bond?.isVirtual, false)
+        XCTAssertEqual(bond?.downloadBps ?? 0, 120_000_000, accuracy: 1.0)
+        XCTAssertEqual(bond?.sessionInBytes ?? 0, 15_000_000, accuracy: 1.0)
+    }
+
+    func testTunnelInterfaceExcludedFromAggregateButSelectableIndividually() {
+        var now: TimeInterval = 1.0
+        var reading = NetworkSampler.CounterReading(
+            counters: [
+                "en0": .init(received: 1_000_000, sent: 0),
+                "utun0": .init(received: 500_000, sent: 0),
+            ],
+            is64Bit: true
+        )
+        let sampler = NetworkSampler(now: { now }, counters: { reading }, primaryInterface: { "en0" })
+        _ = sampler.read()
+
+        now = 2.0
+        reading = NetworkSampler.CounterReading(
+            counters: [
+                "en0": .init(received: 3_000_000, sent: 0),
+                "utun0": .init(received: 1_500_000, sent: 0),
+            ],
+            is64Bit: true
+        )
+        let snap = sampler.read()
+        XCTAssertEqual(snap.downloadBps, 16_000_000, accuracy: 1.0)
+        XCTAssertEqual(snap.sessionInBytes, 2_000_000, accuracy: 1.0)
+        XCTAssertEqual(snap.selectableInterfaces.map(\.name), ["en0", "utun0"])
+
+        let vpn = snap.resolved(selecting: "utun0")
+        XCTAssertEqual(vpn.activeInterface, "utun0")
+        XCTAssertEqual(vpn.downloadBps, 8_000_000, accuracy: 1.0)
+        XCTAssertEqual(vpn.sessionInBytes, 1_000_000, accuracy: 1.0)
+    }
+
+    func testSnapshotSelectionModesAutoAllExplicitAndFallback() {
+        var now: TimeInterval = 1.0
+        var primary = "en0"
+        var reading = NetworkSampler.CounterReading(
+            counters: [
+                "en0": .init(received: 0, sent: 0),
+                "en1": .init(received: 0, sent: 0),
+            ],
+            is64Bit: true
+        )
+        let sampler = NetworkSampler(
+            now: { now },
+            counters: { reading },
+            primaryInterface: { primary },
+            displayNames: { ["en0": "Ethernet", "en1": "Wi-Fi"] }
+        )
+        _ = sampler.read()
+
+        now = 2.0
+        reading = NetworkSampler.CounterReading(
+            counters: [
+                "en0": .init(received: 1_000_000, sent: 0),
+                "en1": .init(received: 500_000, sent: 0),
+            ],
+            is64Bit: true
+        )
+        let snap1 = sampler.read()
+        XCTAssertEqual(snap1.interfaces.first { $0.name == "en0" }?.displayName, "Ethernet")
+
+        // Auto tracks en0
+        let auto1 = snap1.resolved(selecting: nil)
+        XCTAssertEqual(auto1.activeInterface, "en0")
+        XCTAssertEqual(auto1.downloadBps, 8_000_000, accuracy: 1.0)
+        XCTAssertEqual(snap1.resolvedHistoryKey(selecting: nil), "en0")
+
+        // Explicit en1
+        let explicit = snap1.resolved(selecting: "en1")
+        XCTAssertEqual(explicit.activeInterface, "en1")
+        XCTAssertEqual(explicit.downloadBps, 4_000_000, accuracy: 1.0)
+        XCTAssertEqual(snap1.resolvedHistoryKey(selecting: "en1"), "en1")
+
+        // All Physical aggregates en0 + en1
+        let all = snap1.resolved(selecting: NetworkSnapshot.allInterfacesID)
+        XCTAssertEqual(all.downloadBps, 12_000_000, accuracy: 1.0)
+        XCTAssertNil(snap1.resolvedHistoryKey(selecting: NetworkSnapshot.allInterfacesID))
+
+        // Primary switches to en1 -> Auto follows en1, missing explicit falls back to Auto
+        primary = "en1"
+        now = 3.0
+        reading = NetworkSampler.CounterReading(
+            counters: [
+                "en0": .init(received: 2_000_000, sent: 0),
+                "en1": .init(received: 1_500_000, sent: 0),
+            ],
+            is64Bit: true
+        )
+        let snap2 = sampler.read()
+        XCTAssertEqual(snap2.resolved(selecting: nil).activeInterface, "en1")
+        XCTAssertEqual(snap2.resolved(selecting: nil).downloadBps, 8_000_000, accuracy: 1.0)
+        XCTAssertEqual(snap2.resolved(selecting: "en9").activeInterface, "en1")
+    }
 }

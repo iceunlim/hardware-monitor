@@ -93,33 +93,21 @@ struct GPUCard: View {
 
     /// With a second GPU the title becomes a pop-up list of devices; with one
     /// GPU it stays a plain header so the usual layout is untouched.
-    @ViewBuilder private var header: some View {
-        if gpus.count > 1 {
-            Menu {
-                ForEach(gpus) { candidate in
-                    Toggle(candidate.displayName, isOn: Binding(
-                        get: { candidate.id == gpu.id },
-                        set: { _ in selection = candidate.id }))
-                }
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "display")
-                        .font(.system(size: TypeScale.body, weight: .semibold))
-                        .foregroundStyle(Accent.gpu)
-                    Text(gpu.displayName).font(.mono(TypeScale.title, .semibold)).lineLimit(1)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: TypeScale.micro, weight: .bold))
-                        .foregroundStyle(.secondary)
-                }
+    private var header: some View {
+        CardHeaderMenu(
+            title: gpu.displayName,
+            systemImage: "display",
+            tint: Accent.gpu,
+            showsMenu: gpus.count > 1,
+            entries: gpus.map { candidate in
+                .option(CardMenuOption(
+                    id: candidate.id,
+                    title: candidate.displayName,
+                    isSelected: candidate.id == gpu.id,
+                    action: { selection = candidate.id }
+                ))
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize(horizontal: false, vertical: true)
-        } else {
-            CardHeader(title: gpu.displayName, systemImage: "display", tint: Accent.gpu)
-        }
+        )
     }
 
     /// `Fan Speed(RPM)` 是否可用取决于驱动的 ASIC 支持：Navi（X6000）能给出非零

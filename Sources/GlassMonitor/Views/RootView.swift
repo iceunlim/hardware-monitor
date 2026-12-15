@@ -18,6 +18,8 @@ struct PanelBody: View {
         var memory: [Double] = []
         var download: [Double] = []
         var upload: [Double] = []
+        var interfaceDownload: [String: [Double]] = [:]
+        var interfaceUpload: [String: [Double]] = [:]
         var cpuTemp: [Double] = []
         var gpuTemp: [String: [Double]] = [:]
     }
@@ -41,7 +43,10 @@ struct PanelBody: View {
             HStack(spacing: Panel.spacing) {
                 MemoryCard(snapshot: snapshot, history: histories.memory)
                 NetworkCard(snapshot: snapshot.network,
-                            download: histories.download, upload: histories.upload)
+                            selection: $settings.selectedNetworkInterface,
+                            download: histories.download, upload: histories.upload,
+                            interfaceDownload: histories.interfaceDownload,
+                            interfaceUpload: histories.interfaceUpload)
             }
         }
     }
@@ -144,6 +149,8 @@ struct PanelBody: View {
         return Histories(cpu: window(histories.cpu), gpu: histories.gpu.mapValues(window),
                          memory: window(histories.memory),
                          download: window(histories.download), upload: window(histories.upload),
+                         interfaceDownload: histories.interfaceDownload.mapValues(window),
+                         interfaceUpload: histories.interfaceUpload.mapValues(window),
                          cpuTemp: window(histories.cpuTemp), gpuTemp: histories.gpuTemp.mapValues(window))
     }
 }
@@ -188,6 +195,8 @@ struct RootView: View {
             memory: monitor.memoryHistory,
             download: monitor.downloadHistory,
             upload: monitor.uploadHistory,
+            interfaceDownload: monitor.interfaceDownloadHistories,
+            interfaceUpload: monitor.interfaceUploadHistories,
             cpuTemp: monitor.cpuTempHistory,
             gpuTemp: monitor.gpuTempHistories
         ), interval: monitor.interval,

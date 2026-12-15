@@ -72,6 +72,17 @@ final class AppSettings: ObservableObject {
     /// per-boot, so this is deliberately session-only; every launch starts
     /// on the discrete card.
     @Published var selectedGPU: String?
+    /// `nil` = Auto (follows macOS primary interface), `"__all__"` = aggregate
+    /// physical throughput, or an explicit BSD interface name (`en0`, `bond0`…).
+    @Published var selectedNetworkInterface: String? {
+        didSet {
+            if let selectedNetworkInterface {
+                Self.defaults.set(selectedNetworkInterface, forKey: "selectedNetworkInterface")
+            } else {
+                Self.defaults.removeObject(forKey: "selectedNetworkInterface")
+            }
+        }
+    }
     /// CPU 卡片显示哪一路风扇；`nil` 表示自动（CPUFAN → 水泵 → 在转风扇）。
     /// 通道名（`CPUFAN`/`SYSFAN`/`AUXFAN0`…）跨重启稳定，可以持久化。
     @Published var cpuFanChannel: String? {
@@ -97,6 +108,7 @@ final class AppSettings: ObservableObject {
         showsPerCore = Self.defaults.object(forKey: "showsPerCore") as? Bool ?? true
         showsPeripherals = Self.defaults.object(forKey: "showsPeripherals") as? Bool ?? true
         peripheralAliases = Self.defaults.dictionary(forKey: "peripheralAliases") as? [String: String] ?? [:]
+        selectedNetworkInterface = Self.defaults.string(forKey: "selectedNetworkInterface")
         curveMinutes = Self.defaults.object(forKey: "curveMinutes") as? Double ?? 5
         autoCheckUpdates = Self.defaults.object(forKey: "autoCheckUpdates") as? Bool ?? true
         autoInstallUpdates = Self.defaults.object(forKey: "autoInstallUpdates") as? Bool ?? false

@@ -65,6 +65,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshLabel() }
             .store(in: &cancellables)
+        settings.$selectedNetworkInterface
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refreshLabel() }
+            .store(in: &cancellables)
         settings.$interval
             .receive(on: DispatchQueue.main)
             .sink { [weak self] interval in self?.monitor.updateInterval(interval) }
@@ -92,6 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
            let gpu = snapshot.gpus.first(where: { $0.id == selected }) {
             snapshot.gpu = gpu
         }
+        snapshot.network = snapshot.network.resolved(selecting: settings.selectedNetworkInterface)
         let groups = MenuBarItem.Domain.allCases.compactMap { domain -> (symbol: String?, texts: [String])? in
             let texts = MenuBarItem.allCases
                 .filter { $0.domain == domain && settings.menuBarItems.contains($0) }

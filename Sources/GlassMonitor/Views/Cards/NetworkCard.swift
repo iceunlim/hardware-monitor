@@ -3,26 +3,107 @@ import Core
 
 struct NetworkCard: View {
     let snapshot: NetworkSnapshot
+    @Binding var selection: String?
     let download: [Double]
     let upload: [Double]
+    var interfaceDownload: [String: [Double]] = [:]
+    var interfaceUpload: [String: [Double]] = [:]
+
+    private var resolved: NetworkSnapshot {
+        snapshot.resolved(selecting: selection)
+    }
+
+    private var historyKey: String? {
+        snapshot.resolvedHistoryKey(selecting: selection)
+    }
+
+    private var activeDownload: [Double] {
+        historyKey.map { interfaceDownload[$0] ?? [] } ?? download
+    }
+
+    private var activeUpload: [Double] {
+        historyKey.map { interfaceUpload[$0] ?? [] } ?? upload
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            CardHeader(title: L10n.format("network.titleWithInterface", snapshot.activeInterface ?? ""),
-                       systemImage: "network", tint: Accent.network)
+            header
 
             HStack(alignment: .top, spacing: 8) {
-                direction(bitsPerSecond: snapshot.downloadBps, session: snapshot.sessionInBytes,
+                direction(bitsPerSecond: resolved.downloadBps, session: resolved.sessionInBytes,
                           arrow: "arrow.down.left", color: Accent.network, trailing: false)
                 Spacer(minLength: 0)
-                direction(bitsPerSecond: snapshot.uploadBps, session: snapshot.sessionOutBytes,
+                direction(bitsPerSecond: resolved.uploadBps, session: resolved.sessionOutBytes,
                           arrow: "arrow.up.right", color: Accent.thermal, trailing: true)
             }
 
-            ThroughputChart(download: download, upload: upload)
+            ThroughputChart(download: activeDownload, upload: activeUpload)
                 .frame(minHeight: 48, maxHeight: .infinity)
         }
         .glassCard(Accent.network)
+    }
+
+    private var header: some View {
+        CardHeaderMenu(
+            title: headerTitle,
+            systemImage: "network",
+            tint: Accent.network,
+            showsMenu: snapshot.selectableInterfaces.count > 1 || selection != nil,
+            entries: menuEntries
+        )
+    }
+
+    private var menuEntries: [CardMenuEntry] {
+        var items: [CardMenuEntry] = [
+            .option(CardMenuOption(
+                id: "__auto__",
+                title: autoTitle,
+                isSelected: selection == nil,
+                action: { selection = nil }
+            )),
+            .option(CardMenuOption(
+                id: NetworkSnapshot.allInterfacesID,
+                title: L10n.t("network.allPhysical"),
+                isSelected: selection == NetworkSnapshot.allInterfacesID,
+                action: { selection = NetworkSnapshot.allInterfacesID }
+            )),
+        ]
+        if !snapshot.selectableInterfaces.isEmpty {
+            items.append(.separator("interfaces"))
+            for iface in snapshot.selectableInterfaces {
+                items.append(.option(CardMenuOption(
+                    id: iface.name,
+                    title: interfaceLabel(iface),
+                    isSelected: selection == iface.name,
+                    action: { selection = iface.name }
+                )))
+            }
+        }
+        return items
+    }
+
+    private var headerTitle: String {
+        if selection == NetworkSnapshot.allInterfacesID {
+            return L10n.t("network.titleAll")
+        }
+        if let name = resolved.activeInterface, !name.isEmpty {
+            return L10n.format("network.titleWithInterface", name)
+        }
+        return L10n.t("network.title")
+    }
+
+    private var autoTitle: String {
+        if let primary = snapshot.activeInterface, !primary.isEmpty {
+            return L10n.format("network.autoWithInterface", primary)
+        }
+        return L10n.t("network.auto")
+    }
+
+    private func interfaceLabel(_ iface: NetworkInterfaceSample) -> String {
+        if let display = iface.displayName, !display.isEmpty, display != iface.name {
+            return "\(iface.name) · \(display)"
+        }
+        return iface.name
     }
 
     /// 固定宽度的数值与单位列：1000 进位、两位小数（如 `100.00 MB/s`），

@@ -14,6 +14,8 @@ public final class HardwareMonitor: ObservableObject {
     @Published public private(set) var memoryHistory: [Double] = []
     @Published public private(set) var downloadHistory: [Double] = []
     @Published public private(set) var uploadHistory: [Double] = []
+    @Published public private(set) var interfaceDownloadHistories: [String: [Double]] = [:]
+    @Published public private(set) var interfaceUploadHistories: [String: [Double]] = [:]
     @Published public private(set) var cpuTempHistory: [Double] = []
     @Published public private(set) var gpuTempHistories: [String: [Double]] = [:]
     @Published public private(set) var sessionPeakDownload: Double = 0
@@ -129,6 +131,8 @@ public final class HardwareMonitor: ObservableObject {
         memoryHistory = []
         downloadHistory = []
         uploadHistory = []
+        interfaceDownloadHistories = [:]
+        interfaceUploadHistories = [:]
         cpuTempHistory = []
         gpuTempHistories = [:]
         start(interval: newValue)
@@ -159,6 +163,7 @@ public final class HardwareMonitor: ObservableObject {
             self.snapshot = next
             self.append(download, to: \.downloadHistory, scaling: 1)
             self.append(upload, to: \.uploadHistory, scaling: 1)
+            self.appendNetworkInterfaces(next.network.interfaces)
             self.append(next.cpu.totalUsage, to: \.cpuHistory, scaling: 1)
             self.appendGPUs(next.gpus)
             self.append(next.memory.pressurePercent, to: \.memoryHistory, scaling: 1)
@@ -179,6 +184,18 @@ public final class HardwareMonitor: ObservableObject {
             let temps = gpuTempHistories[gpu.id] ?? []
             gpuTempHistories[gpu.id] = Array(
                 (temps + [gpu.temperatureC ?? temps.last ?? 0]).suffix(historyLength))
+        }
+    }
+
+    private func appendNetworkInterfaces(_ interfaces: [NetworkInterfaceSample]) {
+        let names = Set(interfaces.map(\.name))
+        interfaceDownloadHistories = interfaceDownloadHistories.filter { names.contains($0.key) }
+        interfaceUploadHistories = interfaceUploadHistories.filter { names.contains($0.key) }
+        for iface in interfaces {
+            let dl = interfaceDownloadHistories[iface.name] ?? []
+            interfaceDownloadHistories[iface.name] = Array((dl + [iface.downloadBps]).suffix(historyLength))
+            let ul = interfaceUploadHistories[iface.name] ?? []
+            interfaceUploadHistories[iface.name] = Array((ul + [iface.uploadBps]).suffix(historyLength))
         }
     }
 

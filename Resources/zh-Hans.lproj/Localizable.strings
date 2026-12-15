@@ -73,6 +73,11 @@
 "memory.legend.compressed" = "已压缩";
 "memory.legend.cached" = "缓存";
 "network.titleWithInterface" = "网络 %@";
+"network.title" = "网络";
+"network.titleAll" = "网络 全部";
+"network.auto" = "自动（主网卡）";
+"network.autoWithInterface" = "自动（%@）";
+"network.allPhysical" = "全部物理网卡";
 
 /* 外设电量 */
 "peripherals.title" = "外设电量";

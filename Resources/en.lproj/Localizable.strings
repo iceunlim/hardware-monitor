@@ -73,6 +73,11 @@
 "memory.legend.compressed" = "Compressed";
 "memory.legend.cached" = "Cached";
 "network.titleWithInterface" = "Network %@";
+"network.title" = "Network";
+"network.titleAll" = "Network All";
+"network.auto" = "Auto (Primary)";
+"network.autoWithInterface" = "Auto (%@)";
+"network.allPhysical" = "All Physical";
 
 /* Peripherals */
 "peripherals.title" = "Peripherals";

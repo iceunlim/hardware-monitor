@@ -25,36 +25,44 @@ public final class NetworkSampler {
     private var session: [String: Counter] = [:]
     private var lastSampleTime: TimeInterval?
     private var lastSnapshot: NetworkSnapshot?
+    private var cachedInterfaceNames: Set<String> = []
+    private var cachedDisplayNames: [String: String] = [:]
 
     private let nowProvider: () -> TimeInterval
     private let counterProvider: () -> CounterReading
     private let primaryInterfaceProvider: () -> String?
+    private let displayNameProvider: () -> [String: String]
 
     /// Minimum elapsed window for rate division; shorter bursts (e.g. timer
     /// catch-up or rapid interval changes) keep the previous baseline intact.
     private static let minElapsed: TimeInterval = 0.2
 
-    /// Tunnels and link-local adapters whose bytes already travelled over a
-    /// physical NIC we also measure, so counting them would double the total.
-    private static let doubleCountedPrefixes = ["utun", "ipsec", "ppp", "awdl", "llw", "bridge", "vlan", "gif", "stf", "anpi", "tun", "tap"]
+    /// Tunnels, link-local adapters, and LACP bonds whose bytes already
+    /// travelled over physical member NICs we also measure, so summing them
+    /// into the aggregate physical total would double-count.
+    private static let doubleCountedPrefixes = ["utun", "ipsec", "ppp", "awdl", "llw", "bridge", "vlan", "gif", "stf", "anpi", "tun", "tap", "bond"]
+    private static let virtualDisplayPrefixes = ["utun", "ipsec", "ppp", "awdl", "llw", "bridge", "vlan", "gif", "stf", "anpi", "tun", "tap"]
     private static let ignoredPrefixes = ["lo", "pktap", "fwip", "ap1"]
 
     public convenience init() {
         self.init(
             now: Self.monotonicSeconds,
             counters: Self.collectCounters,
-            primaryInterface: Self.primaryInterfaceName
+            primaryInterface: Self.primaryInterfaceName,
+            displayNames: Self.interfaceDisplayNames
         )
     }
 
     internal init(
         now: @escaping () -> TimeInterval,
         counters: @escaping () -> CounterReading,
-        primaryInterface: @escaping () -> String? = { nil }
+        primaryInterface: @escaping () -> String? = { nil },
+        displayNames: @escaping () -> [String: String] = { [:] }
     ) {
         self.nowProvider = now
         self.counterProvider = counters
         self.primaryInterfaceProvider = primaryInterface
+        self.displayNameProvider = displayNames
     }
 
     public func read() -> NetworkSnapshot {
@@ -68,6 +76,11 @@ public final class NetworkSampler {
 
         let elapsed = lastSampleTime.map { now - $0 } ?? 0
         let reading = counterProvider()
+        let currentNames = Set(reading.counters.keys)
+        if currentNames != cachedInterfaceNames {
+            cachedDisplayNames = displayNameProvider()
+            cachedInterfaceNames = currentNames
+        }
         var snapshot = NetworkSnapshot()
         snapshot.activeInterface = primaryInterfaceProvider()
 
@@ -80,38 +93,44 @@ public final class NetworkSampler {
         for (name, counter) in reading.counters.sorted(by: { $0.key < $1.key }) {
             if Self.ignoredPrefixes.contains(where: { name.hasPrefix($0) }) { continue }
             let isDoubleCounted = Self.doubleCountedPrefixes.contains(where: { name.hasPrefix($0) })
+            let isVirtual = Self.virtualDisplayPrefixes.contains(where: { name.hasPrefix($0) })
 
             var download = 0.0
             var upload = 0.0
             var received = UInt64(0)
             var sent = UInt64(0)
 
-            if let last = previous[name], elapsed >= Self.minElapsed, !isDoubleCounted {
+            if let last = previous[name], elapsed >= Self.minElapsed {
                 let is64Bit = reading.is64Bit && previousIs64Bit
                 received = delta(current: counter.received, previous: last.received, is64Bit: is64Bit, elapsed: elapsed)
                 sent = delta(current: counter.sent, previous: last.sent, is64Bit: is64Bit, elapsed: elapsed)
-                download = Double(received) / elapsed * 8
-                upload = Double(sent) / elapsed * 8
-                download = max(0, download)
-                upload = max(0, upload)
-                aggregateDownload += download
-                aggregateUpload += upload
+                download = max(0, Double(received) / elapsed * 8)
+                upload = max(0, Double(sent) / elapsed * 8)
 
                 let total = session[name] ?? Counter(received: 0, sent: 0)
                 session[name] = Counter(received: total.received + received, sent: total.sent + sent)
+
+                if !isDoubleCounted {
+                    aggregateDownload += download
+                    aggregateUpload += upload
+                }
             }
 
             let accumulated = session[name] ?? Counter(received: 0, sent: 0)
-            sessionIn += Double(accumulated.received)
-            sessionOut += Double(accumulated.sent)
+            if !isDoubleCounted {
+                sessionIn += Double(accumulated.received)
+                sessionOut += Double(accumulated.sent)
+            }
 
             interfaces.append(NetworkInterfaceSample(
                 name: name,
+                displayName: cachedDisplayNames[name],
                 downloadBps: download,
                 uploadBps: upload,
                 sessionInBytes: Double(accumulated.received),
                 sessionOutBytes: Double(accumulated.sent),
-                isActive: download > 8_000 || upload > 8_000
+                isActive: download > 8_000 || upload > 8_000,
+                isVirtual: isVirtual
             ))
         }
 
@@ -249,12 +268,35 @@ public final class NetworkSampler {
 
     // MARK: - Default route
 
-    /// The interface holding the primary IPv4 configuration, e.g. `en0`.
+    /// The interface holding the primary IPv4 (or fallback IPv6) route, e.g. `en0`.
     static func primaryInterfaceName() -> String? {
-        guard let store = SCDynamicStoreCreate(nil, "GlassMonitor.Network" as CFString, nil, nil),
-              let value = SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) as? [String: Any],
-              let primary = value["PrimaryInterface"] as? String, !primary.isEmpty
-        else { return nil }
-        return primary
+        guard let store = SCDynamicStoreCreate(nil, "GlassMonitor.Network" as CFString, nil, nil) else {
+            return nil
+        }
+        for key in ["State:/Network/Global/IPv4", "State:/Network/Global/IPv6"] {
+            if let value = SCDynamicStoreCopyValue(store, key as CFString) as? [String: Any],
+               let primary = value["PrimaryInterface"] as? String, !primary.isEmpty {
+                return primary
+            }
+        }
+        return nil
+    }
+
+    /// Maps BSD interface names (`en0`, `en1`, …) to localized human-readable
+    /// hardware port names (`Ethernet`, `Wi-Fi`, …).
+    static func interfaceDisplayNames() -> [String: String] {
+        guard let list = SCNetworkInterfaceCopyAll() as? [SCNetworkInterface] else {
+            return [:]
+        }
+        var names: [String: String] = [:]
+        for iface in list {
+            guard let bsd = SCNetworkInterfaceGetBSDName(iface) as String?,
+                  let display = SCNetworkInterfaceGetLocalizedDisplayName(iface) as String?,
+                  !bsd.isEmpty, !display.isEmpty else {
+                continue
+            }
+            names[bsd] = display
+        }
+        return names
     }
 }
