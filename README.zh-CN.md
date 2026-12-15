@@ -4,11 +4,7 @@
 
 macOS 26 菜单栏硬件监控，Liquid Glass 风格的弹出面板。为黑苹果与 Apple Silicon Mac 设计，全部传感器数据无需 root 即可读取。
 
-![GlassMonitor 面板（独显机器）](docs/panel.png)
-
-有独显的机器上，GPU 卡片显示温度、功耗、风扇、显存与频率；只有核显的机器会自动收起不存在的指标，改为显示共享内存与曲线窗口内的峰值/平均占用：
-
-![GlassMonitor 面板（核显机器）](docs/panel-igpu.png)
+![GlassMonitor 面板](docs/panel.png)
 
 菜单栏读数按硬件域分组，温度与占用共用一个图标：
 

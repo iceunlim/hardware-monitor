@@ -21,7 +21,13 @@ fi
 cd "$(dirname "$0")/.."
 
 CONFIG="${1:-release}"
+ARCH="${2:-}"
 APP="build/GlassMonitor.app"
+
+if [[ -n "$ARCH" && "$ARCH" != "arm64" && "$ARCH" != "x86_64" ]]; then
+  echo "error: ARCH 必须是 arm64 或 x86_64，当前为 '$ARCH'" >&2
+  exit 1
+fi
 
 # 版本号只有一个来源：根目录 VERSION。构建号默认取提交数，CI 可用
 # BUILD_NUMBER 覆盖，保证 Info.plist 里的两个字段不需要手工同步。
@@ -39,10 +45,15 @@ if [[ ! "$BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
   exit 1
 fi
 
-swift build -c "$CONFIG"
+SWIFT_FLAGS=(-c "$CONFIG")
+if [[ -n "$ARCH" ]]; then
+  SWIFT_FLAGS+=(--arch "$ARCH")
+fi
+
+swift build "${SWIFT_FLAGS[@]}"
 # 产物路径随工具链和架构变化（arm64/x86_64、.build/release 或 .build/out/...），
 # 交给 SwiftPM 给出，不能写死。
-BIN="$(swift build -c "$CONFIG" --show-bin-path)/GlassMonitor"
+BIN="$(swift build "${SWIFT_FLAGS[@]}" --show-bin-path)/GlassMonitor"
 [[ -x "$BIN" ]] || { echo "missing $BIN" >&2; exit 1; }
 
 STAGING="$(mktemp -d)"

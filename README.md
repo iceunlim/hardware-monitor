@@ -4,11 +4,7 @@
 
 A macOS 26 menu bar hardware monitor with a Liquid Glass popover panel. Built for Hackintosh and Apple Silicon Macs — all sensor data is read without root privileges.
 
-![GlassMonitor panel (discrete GPU)](docs/panel.png)
-
-On machines with a discrete GPU, the GPU card displays temperature, power, fan speed, VRAM, and clock frequencies. On integrated-GPU-only machines, unavailable metrics are automatically collapsed and replaced with Shared Memory and the peak/average usage within the chart window:
-
-![GlassMonitor panel (integrated GPU)](docs/panel-igpu.png)
+![GlassMonitor panel](docs/panel.png)
 
 Menu bar readouts are grouped by hardware domain, with temperature and usage sharing a single icon:
 
