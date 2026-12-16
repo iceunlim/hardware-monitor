@@ -8,12 +8,6 @@
 "settings.section.general" = "General";
 "settings.section.display" = "Display";
 
-/* Header */
-"header.uptime.justStarted" = "Just started";
-"header.uptime.daysHours" = "Up %1$ldd %2$ldh";
-"header.uptime.hoursMinutes" = "Up %1$ldh %2$ldm";
-"header.uptime.minutes" = "Up %1$ldm";
-
 /* Fans */
 "fan.stopped" = "Stopped";
 "fan.numbered" = "Fan %ld";
@@ -119,6 +113,7 @@
 
 /* Updates */
 "settings.tab.updates" = "Updates";
+"menu.settings" = "Open Settings…";
 "menu.checkUpdates" = "Check for Updates…";
 "update.section" = "Updates";
 "update.currentVersion" = "Current Version";

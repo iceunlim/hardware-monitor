@@ -31,7 +31,9 @@ struct PanelBody: View {
     @ViewBuilder private var cards: some View {
         let histories = windowed
         VStack(alignment: .leading, spacing: Panel.spacing) {
-            header
+            if showsHeader {
+                header
+            }
             HStack(spacing: Panel.spacing) {
                 CPUCard(snapshot: snapshot, history: histories.cpu,
                         tempHistory: histories.cpuTemp,
@@ -51,11 +53,18 @@ struct PanelBody: View {
         }
     }
 
-    private var header: some View {
-        let showsPeripheralRow = settings.showsPeripherals
-            && (!peripherals.isEmpty || peripheralsNeedInputMonitoring)
+    /// 外设电量与顶部风扇都没有可显示内容时整条卡片收起，避免只剩一个空壳。
+    private var showsHeader: Bool {
+        showsPeripheralRow || !headerFans.isEmpty
+    }
 
-        return Group {
+    private var showsPeripheralRow: Bool {
+        settings.showsPeripherals
+            && (!peripherals.isEmpty || peripheralsNeedInputMonitoring)
+    }
+
+    private var header: some View {
+        Group {
             if showsPeripheralRow {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .top, spacing: 8) {
@@ -76,24 +85,24 @@ struct PanelBody: View {
                         settingsButton
                     }
 
-                    Rectangle()
-                        .fill(Color.primary.opacity(0.08))
-                        .frame(height: 0.5)
+                    if !headerFans.isEmpty {
+                        Rectangle()
+                            .fill(Color.primary.opacity(0.08))
+                            .frame(height: 0.5)
 
-                    FanFlow(spacing: 6, lineSpacing: 5, pinLastToTrailing: true) {
-                        ForEach(headerFans, id: \.channel) { fan in
-                            FanChip(fan: fan)
+                        FanFlow(spacing: 6, lineSpacing: 5) {
+                            ForEach(headerFans, id: \.channel) { fan in
+                                FanChip(fan: fan)
+                            }
                         }
-                        uptimeLabel
                     }
                 }
             } else {
                 HStack(alignment: .top, spacing: 8) {
-                    FanFlow(spacing: 6, lineSpacing: 5, pinLastToTrailing: true) {
+                    FanFlow(spacing: 6, lineSpacing: 5) {
                         ForEach(headerFans, id: \.channel) { fan in
                             FanChip(fan: fan)
                         }
-                        uptimeLabel
                     }
                     Spacer(minLength: 6)
                     settingsButton
@@ -104,13 +113,6 @@ struct PanelBody: View {
         .padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
-    }
-
-    private var uptimeLabel: some View {
-        Text(Num.uptime(DeviceInfo.shared.uptime))
-            .font(.mono(TypeScale.caption))
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
     }
 
     private var settingsButton: some View {
@@ -208,12 +210,10 @@ struct RootView: View {
         .padding(Panel.spacing)
     }
 }
-/// 顶栏的风扇与外设标签流式布局：一行放不下就自动换行，每行垂直居中，
-/// 可将末尾的运行时长固定贴齐右下角。
+/// 顶栏的风扇与外设标签流式布局：一行放不下就自动换行，每行垂直居中。
 private struct FanFlow: Layout {
     var spacing: CGFloat = 6
     var lineSpacing: CGFloat = 4
-    var pinLastToTrailing: Bool = false
 
     private struct LineItem {
         let subview: LayoutSubview
@@ -256,29 +256,17 @@ private struct FanFlow: Layout {
         let totalHeight = lines.isEmpty
             ? 0
             : lines.map(\.height).reduce(0, +) + CGFloat(max(0, lines.count - 1)) * lineSpacing
-        let width = (pinLastToTrailing && subviews.count > 1 && maxWidth.isFinite)
-            ? maxWidth
-            : min(contentWidth, maxWidth)
-        return CGSize(width: width, height: totalHeight)
+        return CGSize(width: min(contentWidth, maxWidth), height: totalHeight)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let lines = computeLines(subviews: subviews, maxWidth: bounds.width)
         var y = bounds.minY
 
-        for lineIndex in lines.indices {
-            let line = lines[lineIndex]
-            for itemIndex in line.items.indices {
-                let item = line.items[itemIndex]
-                let isPinnedLast = pinLastToTrailing
-                    && subviews.count > 1
-                    && lineIndex == lines.count - 1
-                    && itemIndex == line.items.count - 1
-                let x = isPinnedLast
-                    ? (bounds.maxX - item.size.width)
-                    : (bounds.minX + item.xOffset)
+        for line in lines {
+            for item in line.items {
                 let itemY = y + (line.height - item.size.height) / 2
-                item.subview.place(at: CGPoint(x: x, y: itemY),
+                item.subview.place(at: CGPoint(x: bounds.minX + item.xOffset, y: itemY),
                                    anchor: .topLeading,
                                    proposal: .init(item.size))
             }

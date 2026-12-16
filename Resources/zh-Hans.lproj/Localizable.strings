@@ -8,12 +8,6 @@
 "settings.section.general" = "通用";
 "settings.section.display" = "显示";
 
-/* 顶部信息条 */
-"header.uptime.justStarted" = "刚刚启动";
-"header.uptime.daysHours" = "已运行 %1$ld 天 %2$ld 小时";
-"header.uptime.hoursMinutes" = "已运行 %1$ld 小时 %2$ld 分";
-"header.uptime.minutes" = "已运行 %1$ld 分钟";
-
 /* 风扇 */
 "fan.stopped" = "停转";
 "fan.numbered" = "风扇 %ld";
@@ -119,6 +113,7 @@
 
 /* 更新 */
 "settings.tab.updates" = "更新";
+"menu.settings" = "打开设置…";
 "menu.checkUpdates" = "检查更新…";
 "update.section" = "更新";
 "update.currentVersion" = "当前版本";

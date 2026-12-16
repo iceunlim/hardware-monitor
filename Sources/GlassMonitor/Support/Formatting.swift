@@ -33,18 +33,6 @@ enum Num {
         return String(format: "%.2f GHz", value)
     }
 
-    /// 开机时长，按中文习惯保留最大两个单位。
-    static func uptime(_ seconds: TimeInterval?) -> String {
-        guard let seconds, seconds >= 60 else { return L10n.t("header.uptime.justStarted") }
-        let total = Int(seconds)
-        let days = total / 86_400
-        let hours = (total % 86_400) / 3_600
-        let minutes = (total % 3_600) / 60
-        if days > 0 { return L10n.format("header.uptime.daysHours", days, hours) }
-        if hours > 0 { return L10n.format("header.uptime.hoursMinutes", hours, minutes) }
-        return L10n.format("header.uptime.minutes", minutes)
-    }
-
     /// Base clock, plus the firmware turbo ceiling when one is declared —
     /// e.g. `3.70~4.70 GHz`. Without a ceiling only the base clock is shown;
     /// with neither (Apple Silicon) the caller hides the label entirely.

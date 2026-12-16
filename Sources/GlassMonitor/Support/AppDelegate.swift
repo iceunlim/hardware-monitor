@@ -229,6 +229,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(entry)
         }
         menu.addItem(.separator())
+        let settingsItem = NSMenuItem(title: L10n.t("menu.settings"),
+                                      action: #selector(openSettingsFromMenu), keyEquivalent: ",")
+        settingsItem.target = self
+        settingsItem.applyMonoStyle()
+        menu.addItem(settingsItem)
         let updates = NSMenuItem(title: L10n.t("menu.checkUpdates"),
                                  action: #selector(checkForUpdates), keyEquivalent: "")
         updates.target = self
@@ -252,6 +257,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             settings.menuBarItems.insert(item)
         }
+    }
+
+    @objc private func openSettingsFromMenu() {
+        showSettings()
     }
 
     @objc private func checkForUpdates() {
