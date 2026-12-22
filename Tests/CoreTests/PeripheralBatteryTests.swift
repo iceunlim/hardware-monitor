@@ -278,4 +278,55 @@ final class PeripheralBatteryTests: XCTestCase {
         XCTAssertTrue(HIDSupport.reportDescriptorContainsReportID(mouseDesc, reportID: 0x08))
         XCTAssertFalse(HIDSupport.reportDescriptorContainsReportID(mouseDesc, reportID: 0x13))
     }
+
+    func testIOPSAccessoryPowerSourceParsing() {
+        // Real BLE keyboard capture (BT5.0 KB, VID 0x25A7, PID 0xFA14)
+        let bleKeyboard: [String: Any] = [
+            "Type": "Accessory Source",
+            "Name": "BT5.0 KB",
+            "Accessory Category": "Keyboard",
+            "Accessory Identifier": "931EC428-00DC-8043-4413-9D8D91EB5AFC",
+            "Current Capacity": 85,
+            "Max Capacity": 100,
+            "Power Source State": "Battery Power",
+            "Transport Type": "Bluetooth LE",
+            "Vendor ID": 9639,
+            "Product ID": 64020,
+        ]
+        let parsed = PeripheralBatteryReader.parseAccessoryPowerSource(bleKeyboard)
+        XCTAssertEqual(parsed?.device.id, "iops:931ec428-00dc-8043-4413-9d8d91eb5afc")
+        XCTAssertEqual(parsed?.device.name, "BT5.0 KB")
+        XCTAssertEqual(parsed?.device.kind, .keyboard)
+        XCTAssertEqual(parsed?.device.transport, .bluetooth)
+        XCTAssertEqual(parsed?.device.percent, 85)
+        XCTAssertEqual(parsed?.device.chargingState, .discharging)
+        XCTAssertTrue(parsed?.crossSourceKeys.contains("id:931ec428-00dc-8043-4413-9d8d91eb5afc") ?? false)
+
+        // Internal laptop battery must be ignored
+        let internalBattery: [String: Any] = [
+            "Type": "InternalBattery",
+            "Name": "InternalBattery-0",
+            "Current Capacity": 90,
+            "Max Capacity": 100,
+        ]
+        XCTAssertNil(PeripheralBatteryReader.parseAccessoryPowerSource(internalBattery))
+
+        // Multi-part AirPods entry preserves Part Identifier in id and display name
+        let airpodsLeft: [String: Any] = [
+            "Type": "Accessory Source",
+            "Name": "AirPods Pro",
+            "Part Identifier": "Left",
+            "Accessory Category": "Headphone",
+            "Accessory Identifier": "AA-BB-CC",
+            "Current Capacity": 100,
+            "Max Capacity": 100,
+            "Is Charging": true,
+            "Transport Type": "Bluetooth",
+        ]
+        let parsedAirpods = PeripheralBatteryReader.parseAccessoryPowerSource(airpodsLeft)
+        XCTAssertEqual(parsedAirpods?.device.id, "iops:aa-bb-cc:left")
+        XCTAssertEqual(parsedAirpods?.device.name, "AirPods Pro (Left)")
+        XCTAssertEqual(parsedAirpods?.device.kind, .headphones)
+        XCTAssertEqual(parsedAirpods?.device.chargingState, .full)
+    }
 }

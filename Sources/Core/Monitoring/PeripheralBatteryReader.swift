@@ -1,13 +1,17 @@
 import Foundation
 import IOKit
 import IOKit.hid
+import IOKit.ps
 
 /// Reads battery percentage and charging status from:
 /// 1. Standard macOS Bluetooth / Apple peripherals via IORegistry (`BatteryPercent`).
-/// 2. Logitech HID++ 2.0 wireless receivers and wired USB devices (`VID 0x046D`, `0xFF00`).
-/// 3. Compx 2.4G keyboards (`0x13/0x4A`) and mice (`0x08/0x04`) (`VID 0x3554` / `0x25A7`).
-/// 4. Razer 90-byte feature report peripherals (`VID 0x1532`).
-/// 5. SteelSeries 64/65-byte `0x92/0xD2` peripherals (`VID 0x1038`).
+/// 2. macOS IOKit Accessory Power Sources (`IOPSCopyPowerSourcesByType`), which
+///    covers BLE GATT Battery Service (0x180F) keyboards/mice and AirPods that
+///    macOS exposes to `pmset -g accps` without publishing IORegistry `BatteryPercent`.
+/// 3. Logitech HID++ 2.0 wireless receivers and wired USB devices (`VID 0x046D`, `0xFF00`).
+/// 4. Compx 2.4G keyboards (`0x13/0x4A`) and mice (`0x08/0x04`) (`VID 0x3554` / `0x25A7`).
+/// 5. Razer 90-byte feature report peripherals (`VID 0x1532`).
+/// 6. SteelSeries 64/65-byte `0x92/0xD2` peripherals (`VID 0x1038`).
 ///
 /// Connections are opened and closed per read so the driver never holds an
 /// exclusive or long-lived handle while the panel is closed.
@@ -23,7 +27,9 @@ public final class PeripheralBatteryReader {
         var needsInputMonitoring = false
         var blockedDevices: [String] = []
 
-        live.append(contentsOf: readIORegistryPeripherals())
+        let ioreg = readIORegistryPeripherals()
+        live.append(contentsOf: ioreg.devices)
+        live.append(contentsOf: readAccessoryPowerSources(excluding: ioreg.crossSourceKeys))
 
         let hidResult = readHIDPeripherals()
         live.append(contentsOf: hidResult.devices)
@@ -152,8 +158,9 @@ public final class PeripheralBatteryReader {
 
     // MARK: - IORegistry (Bluetooth / Apple)
 
-    private func readIORegistryPeripherals() -> [PeripheralBattery] {
+    private func readIORegistryPeripherals() -> (devices: [PeripheralBattery], crossSourceKeys: Set<String>) {
         var seenKeys = Set<String>()
+        var crossSourceKeys = Set<String>()
         var devices: [PeripheralBattery] = []
         let now = Date()
 
@@ -186,6 +193,8 @@ public final class PeripheralBatteryReader {
                     .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 let serial = (props["SerialNumber"] as? String ?? "")
                     .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                let physID = (props["PhysicalDeviceUniqueID"] as? String ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
                 let dedupKey: String
                 if !address.isEmpty {
@@ -211,6 +220,15 @@ public final class PeripheralBatteryReader {
                 let kind = HIDSupport.inferKind(usagePage: usagePage, usage: usage, name: product)
                 let displayName = product.isEmpty ? HIDSupport.genericName(for: kind) : product
 
+                if !physID.isEmpty { crossSourceKeys.insert("id:\(physID)") }
+                if !address.isEmpty { crossSourceKeys.insert("id:\(address)") }
+                if vid != 0 || pid != 0 {
+                    crossSourceKeys.insert(String(format: "vp:%04X:%04X:%@", vid, pid, product.lowercased()))
+                }
+                if !product.isEmpty {
+                    crossSourceKeys.insert("name:\(kind.rawValue):\(product.lowercased())")
+                }
+
                 devices.append(PeripheralBattery(
                     id: "ioreg:\(dedupKey)",
                     name: displayName,
@@ -227,7 +245,163 @@ public final class PeripheralBatteryReader {
             }
         }
 
+        return (devices, crossSourceKeys)
+    }
+
+    // MARK: - IOKit Accessory Power Sources (BLE GATT Battery Service / AirPods)
+
+    private typealias CopyPowerSourcesByTypeFn = @convention(c) (Int32) -> Unmanaged<CFTypeRef>?
+
+    private static let copyPowerSourcesByType: CopyPowerSourcesByTypeFn? = {
+        guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "IOPSCopyPowerSourcesByType") else {
+            return nil
+        }
+        return unsafeBitCast(sym, to: CopyPowerSourcesByTypeFn.self)
+    }()
+
+    private func readAccessoryPowerSources(excluding existingKeys: Set<String>) -> [PeripheralBattery] {
+        // kIOPSSourceAll (0) returns internal + UPS + Accessory Source entries
+        // (same source `pmset -g accps` reads, without requiring root).
+        guard let copyFn = Self.copyPowerSourcesByType,
+              let blob = copyFn(0)?.takeRetainedValue(),
+              let list = IOPSCopyPowerSourcesList(blob)?.takeRetainedValue() as? [CFTypeRef] else {
+            return []
+        }
+
+        let now = Date()
+        var seenIDs = Set<String>()
+        var devices: [PeripheralBattery] = []
+
+        for source in list {
+            guard let desc = IOPSGetPowerSourceDescription(blob, source)?.takeUnretainedValue() as? [String: Any],
+                  let parsed = Self.parseAccessoryPowerSource(desc, now: now) else {
+                continue
+            }
+            if parsed.part.isEmpty && !parsed.crossSourceKeys.isDisjoint(with: existingKeys) {
+                continue
+            }
+            guard seenIDs.insert(parsed.device.id).inserted else { continue }
+            devices.append(parsed.device)
+        }
+
         return devices
+    }
+
+    struct ParsedAccessorySource {
+        let device: PeripheralBattery
+        let part: String
+        let crossSourceKeys: Set<String>
+    }
+
+    static func parseAccessoryPowerSource(_ desc: [String: Any], now: Date = Date()) -> ParsedAccessorySource? {
+        guard (desc["Type"] as? String) == "Accessory Source" else { return nil }
+        guard let rawCurrent = desc["Current Capacity"] as? NSNumber,
+              CFGetTypeID(rawCurrent) != CFBooleanGetTypeID() else {
+            return nil
+        }
+
+        let current = rawCurrent.doubleValue
+        let maxCapacity: Double
+        if let rawMax = desc["Max Capacity"] as? NSNumber,
+           CFGetTypeID(rawMax) != CFBooleanGetTypeID(),
+           rawMax.doubleValue > 0 {
+            maxCapacity = rawMax.doubleValue
+        } else {
+            maxCapacity = 100
+        }
+
+        let percent = maxCapacity == 100
+            ? Int(current.rounded())
+            : Int((current / maxCapacity * 100).rounded())
+        guard (0...100).contains(percent) else { return nil }
+
+        let rawName = (desc["Name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let part = (desc["Part Identifier"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let category = (desc["Accessory Category"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let kind = inferAccessoryKind(category: category, name: rawName)
+
+        let displayName: String
+        if rawName.isEmpty {
+            displayName = HIDSupport.genericName(for: kind)
+        } else if !part.isEmpty && !rawName.lowercased().contains(part.lowercased()) {
+            displayName = "\(rawName) (\(part))"
+        } else {
+            displayName = rawName
+        }
+
+        let transportStr = (desc["Transport Type"] as? String ?? "").lowercased()
+        let transport: PeripheralBattery.Transport = transportStr.contains("usb") ? .usb : .bluetooth
+
+        let charging: PeripheralBattery.ChargingState
+        if let isCharged = desc["Is Charged"] as? Bool, isCharged {
+            charging = .full
+        } else if let isCharging = desc["Is Charging"] as? Bool {
+            charging = isCharging ? (percent == 100 ? .full : .charging) : .discharging
+        } else if let state = desc["Power Source State"] as? String {
+            if state == "AC Power" {
+                charging = percent == 100 ? .full : .charging
+            } else if state == "Battery Power" {
+                charging = .discharging
+            } else {
+                charging = .unknown
+            }
+        } else {
+            charging = .unknown
+        }
+
+        let accessoryID = (desc["Accessory Identifier"] as? String ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let vid = (desc["Vendor ID"] as? NSNumber)?.intValue ?? 0
+        let pid = (desc["Product ID"] as? NSNumber)?.intValue ?? 0
+        let partSuffix = part.isEmpty ? "" : ":\(part.lowercased())"
+
+        let id: String
+        if !accessoryID.isEmpty {
+            id = "iops:\(accessoryID)\(partSuffix)"
+        } else if vid != 0 || pid != 0 {
+            id = String(format: "iops:vp:%04X:%04X:%@%@", vid, pid, rawName.lowercased(), partSuffix)
+        } else if let psID = (desc["Power Source ID"] as? NSNumber)?.intValue {
+            id = "iops:ps:\(psID)"
+        } else {
+            id = "iops:name:\(displayName.lowercased())"
+        }
+
+        var crossSourceKeys = Set<String>()
+        if !accessoryID.isEmpty { crossSourceKeys.insert("id:\(accessoryID)") }
+        if vid != 0 || pid != 0 {
+            crossSourceKeys.insert(String(format: "vp:%04X:%04X:%@", vid, pid, rawName.lowercased()))
+        }
+        if !rawName.isEmpty {
+            crossSourceKeys.insert("name:\(kind.rawValue):\(rawName.lowercased())")
+        }
+
+        let device = PeripheralBattery(
+            id: id,
+            name: displayName,
+            isGenericName: rawName.isEmpty,
+            kind: kind,
+            transport: transport,
+            percent: percent,
+            chargingState: charging,
+            voltageMillivolts: nil,
+            isAsleep: false,
+            updatedAt: now,
+            receiverKey: nil
+        )
+        return ParsedAccessorySource(device: device, part: part, crossSourceKeys: crossSourceKeys)
+    }
+
+    private static func inferAccessoryKind(category: String, name: String) -> PeripheralBattery.Kind {
+        let lower = category.lowercased()
+        if lower.contains("keyboard") { return .keyboard }
+        if lower.contains("mouse") { return .mouse }
+        if lower.contains("trackpad") { return .trackpad }
+        if lower.contains("headphone") || lower.contains("headset") || lower.contains("audio")
+            || lower.contains("speaker") || lower.contains("airpods") || lower.contains("beats") {
+            return .headphones
+        }
+        if lower.contains("game") || lower.contains("controller") { return .gamepad }
+        return HIDSupport.inferKind(usagePage: 0, usage: 0, name: name)
     }
 
     private func parseIORegistryCharging(_ props: [String: Any]) -> PeripheralBattery.ChargingState {
